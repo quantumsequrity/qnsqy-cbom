@@ -1,0 +1,14 @@
+{
+  "version": "%VERSION%",
+  "description": "Lists the cryptography in files as a CBOM (CycloneDX), offline",
+  "homepage": "%HOMEPAGE%",
+  "license": "Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "%DOWNLOADS%/qnsqy-cbom-%VERSION%-windows-x86_64.zip",
+      "hash": "%SHA256_WINDOWS_X86_64%",
+      "extract_dir": "qnsqy-cbom-%VERSION%-windows-x86_64"
+    }
+  },
+  "bin": "qnsqy-cbom.exe"
+}

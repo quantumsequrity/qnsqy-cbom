@@ -1,0 +1,21 @@
+{
+  "id": "cnsa-2.0",
+  "title": "CNSA 2.0",
+  "source": "NSA, Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ, version 2.2 (October 2026), table \"Commercial National Security Algorithm Suite 2.0\"",
+  "severity": "high",
+  "note": "This list is this tool's reading of the public table. It is an aid for comparing an inventory with the suite: it is not an assessment by NSA and not a certification. The table names no message authentication code and no key derivation function; those built on a hash or on AES are judged by that hash or by AES. It names no mode of AES either. It names FIPS 197 for AES, and that standard asks for a mode that is approved by FIPS or recommended by NIST: so AES with 256-bit keys is on this list in the modes of the SP 800-38 series, and AES in another mode (OCB, EAX, SIV), or in a mode that was not read, is not. A key of 256 bits for AES has no mode of its own and is judged by its size. ECB is a mode of SP 800-38A, so AES-256 in ECB mode is on the list, and it is the finding on that mode that says what is wrong with it. For LMS the table names every parameter set of NIST SP 800-208, with one level. A cipher suite whose keys come from a pre-shared key or from Kerberos alone has no key exchange, and is not shown to be on the list: the draft of a profile for TLS (draft-becker-cnsa2-tls-profile-02, section 7) allows a pre-shared key only beside ML-KEM-1024. What a scan could not identify (an algorithm, the hash of a construction, the mode of AES, the parameter set or the number of levels of an HSS/LMS key, a name in a settings file) is not shown to be on the list and is reported as not allowed.",
+  "allow": [
+    { "algorithm": "aes", "minBits": 256, "modes": ["ECB", "CBC", "CBC-HMAC", "CFB", "OFB", "CTR", "CCM", "GCM", "XTS", "KW", "KWP"], "note": "AES with 256-bit keys in a mode of the NIST SP 800-38 series" },
+    { "algorithm": "ml-kem", "parameterSets": ["ML-KEM-1024"], "note": "ML-KEM-1024" },
+    { "algorithm": "ml-dsa", "parameterSets": ["ML-DSA-87"], "note": "ML-DSA-87" },
+    { "algorithm": "sha2", "minBits": 384, "note": "SHA-384 or SHA-512" },
+    { "algorithm": "lms", "maxLevels": 1, "parameterSets": ["LMS_SHA256_M32_H5", "LMS_SHA256_M32_H10", "LMS_SHA256_M32_H15", "LMS_SHA256_M32_H20", "LMS_SHA256_M32_H25", "LMS_SHA256_M24_H5", "LMS_SHA256_M24_H10", "LMS_SHA256_M24_H15", "LMS_SHA256_M24_H20", "LMS_SHA256_M24_H25", "LMS_SHAKE_M32_H5", "LMS_SHAKE_M32_H10", "LMS_SHAKE_M32_H15", "LMS_SHAKE_M32_H20", "LMS_SHAKE_M32_H25", "LMS_SHAKE_M24_H5", "LMS_SHAKE_M24_H10", "LMS_SHAKE_M24_H15", "LMS_SHAKE_M24_H20", "LMS_SHAKE_M24_H25"], "note": "LMS with a parameter set of NIST SP 800-208 and one level (the multi-level HSS is not allowed), for signing firmware and software" },
+    { "algorithm": "xmss", "parameterSets": ["XMSS-SHA2_10_256", "XMSS-SHA2_16_256", "XMSS-SHA2_20_256", "XMSS-SHA2_10_192", "XMSS-SHA2_16_192", "XMSS-SHA2_20_192", "XMSS-SHAKE256_10_256", "XMSS-SHAKE256_16_256", "XMSS-SHAKE256_20_256", "XMSS-SHAKE256_10_192", "XMSS-SHAKE256_16_192", "XMSS-SHAKE256_20_192"], "note": "XMSS with a parameter set of NIST SP 800-208 (SHA-256 or SHAKE256, 192 or 256 bits), for signing firmware and software" }
+  ],
+  "deny": [
+    { "algorithm": "xmss", "parameterSetPrefixes": ["XMSSMT"], "note": "the multi-tree XMSS^MT is not allowed" },
+    { "algorithm": "sha3", "note": "SHA3-384 and SHA3-512 are allowed for internal hardware functionality only" },
+    { "algorithm": "slh-dsa", "note": "SLH-DSA is not part of the suite" }
+  ],
+  "constructions": ["hmac", "hkdf", "pbkdf2", "cmac", "gmac"]
+}

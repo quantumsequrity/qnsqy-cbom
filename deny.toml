@@ -1,0 +1,39 @@
+# What `cargo deny check` holds this project to. Run it before every release:
+#
+#     cargo deny check
+#
+# It reads the public list of security notices for Rust libraries
+# (https://rustsec.org), so it needs the network, or a fresh copy of that list
+# and `cargo deny --offline check`.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# A library version that its authors took back stops the check too.
+yanked = "deny"
+
+[licenses]
+version = 2
+# Every library states at least one of these. All of them allow use in a
+# program under the Apache License 2.0 when their text goes with it: see
+# THIRD-PARTY-LICENSES.txt and scripts/gen-licenses.py.
+allow = [
+    "Apache-2.0",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+# Two versions of one library are no defect.
+multiple-versions = "allow"
+# A dependency without a version would take whatever is newest.
+wildcards = "deny"
+
+[sources]
+# Libraries come from crates.io and from nowhere else.
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,36 @@
+# A job for GitLab that writes the CBOM of a project. Copy it into the
+# .gitlab-ci.yml of your project, together with scripts/pipeline.sh, and set
+# the two values that stand empty. More in docs/PIPELINES.md.
+cbom:
+  stage: test
+  image: debian:13-slim
+  variables:
+    # The archive for Linux of one fixed version, and its SHA-256 from the
+    # signed list SHA256SUMS of that release.
+    CBOM_ARCHIVE: ""
+    CBOM_SHA256: ""
+    CBOM_PATHS: "."
+    CBOM_OUTPUT: cbom.cdx.json
+    CBOM_SARIF: cbom.sarif
+    CBOM_HTML: cbom.html
+    # GitLab shows the findings in its own pages when the job ends without an
+    # error, so this one stands empty. A second job can stop the pipeline.
+    CBOM_FAIL_ON: ""
+  before_script:
+    # Debian brings neither curl nor wget. This line falls away with an image
+    # that has one of them, or with an archive that lies in the project.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
+  script:
+    - bash scripts/pipeline.sh
+  artifacts:
+    when: always
+    paths:
+      - cbom.cdx.json
+      - cbom.sarif
+      - cbom.html
+    # GitLab shows these two in its own pages in the edition Ultimate, SARIF
+    # from version 19.2 on. An older GitLab may ask for CycloneDX 1.6: set
+    # CBOM_FORMAT to cyclonedx-1.6 then.
+    reports:
+      cyclonedx: cbom.cdx.json
+      sarif: cbom.sarif

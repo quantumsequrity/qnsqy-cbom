@@ -1,0 +1,36 @@
+name: Something was missed
+description: There is cryptography in a file, and the report does not name it
+labels: [missed]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach a real key, a password, a token or a file with one in it.** docs/FEATURES.md lists every kind of file that the tool reads. With your report we can add what belongs there too.
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: "the output of: qnsqy-cbom --version, and for example Debian 13, 64-bit"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What was missed
+      description: The kind of file, the program that made it with its version, and what is in it
+    validations:
+      required: true
+  - type: textarea
+    id: make
+    attributes:
+      label: How to make such a file
+      description: The commands that make one with a throwaway key, or a link to the description of the format
+    validations:
+      required: true
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no real key, password, token or name of a person in this report
+          required: true

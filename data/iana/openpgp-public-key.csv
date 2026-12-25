@@ -1,0 +1,36 @@
+"ID",Algorithm,Public Key Format,Secret Key Format,Signature Format,PKESK Format,Reference
+0,Reserved,,,,,[RFC 9580]
+1,RSA (Encrypt or Sign) [FIPS186],"MPI(n), MPI(e) [RFC 9580, Section 5.5.5.1]","MPI(d), MPI(p), MPI(q), MPI(u)","MPI(m^d mod n) [RFC 9580, Section 5.2.3.1]","MPI(m^e mod n) [RFC 9580, Section 5.1.3]",[RFC 9580]
+2,RSA Encrypt-Only [FIPS186],"MPI(n), MPI(e) [RFC 9580, Section 5.5.5.1]","MPI(d), MPI(p), MPI(q), MPI(u)",N/A,"MPI(m^e mod n) [RFC 9580, Section 5.1.3]",[RFC 9580]
+3,RSA Sign-Only [FIPS186],"MPI(n), MPI(e) [RFC 9580, Section 5.5.5.1]","MPI(d), MPI(p), MPI(q), MPI(u)","MPI(m^d mod n) [RFC 9580, Section 5.2.3.1]",N/A,[RFC 9580]
+4-15,Unassigned,,,,,
+16,Elgamal (Encrypt-Only) [ELGAMAL],"MPI(p), MPI(g), MPI(y) [RFC 9580, Section 5.5.5.3]",MPI(x),N/A,"MPI(g^k mod p), MPI(m * y^k mod p) [RFC 9580, Section 5.1.4]",[RFC 9580]
+17,DSA (Digital Signature Algorithm) [FIPS186],"MPI(p), MPI(q), MPI(g), MPI(y) [RFC 9580, Section 5.5.5.2]",MPI(x),"MPI(r), MPI(s) [RFC 9580, Section 5.2.3.2]",N/A,[RFC 9580]
+18,ECDH public key algorithm,"OID, MPI(point in curve-specific point format), KDFParams [RFC 9580, Section 9.2.1, 5.5.5.6]","MPI(value in curve-specific format) [RFC 9580, Section 9.2.1]",N/A,"MPI(point in curve-specific point format), size octet, encoded key [RFC 9580, Section 9.2.1, 5.1.5, 11.5]",[RFC 9580]
+19,ECDSA public key algorithm [FIPS186],"OID, MPI(point in SEC1 format) [RFC 9580, Section 5.5.5.4]",MPI(value),"MPI(r), MPI(s) [RFC 9580, Section 5.2.3.2]",N/A,[RFC 9580]
+20,Reserved (formerly Elgamal Encrypt or Sign),,,,,[RFC 9580]
+21,"Reserved for Diffie-Hellman (X9.42, as defined for IETF-S/MIME)",,,,,[RFC 9580]
+22,EdDSALegacy (deprecated),"OID, MPI(point in prefixed native format) [RFC 9580, Section 11.2.2, 5.5.5.5]","MPI(value in curve-specific format) [RFC 9580, Section 9.2.1]","MPI, MPI [RFC 9580, Section 9.2.1, 5.2.3.3]",N/A,[RFC 9580]
+23,Reserved (AEDH),,,,,[RFC 9580]
+24,Reserved (AEDSA),,,,,[RFC 9580]
+25,X25519,"32 octets [RFC 9580, Section 5.5.5.7]",32 octets,N/A,"32 octets, size octet, encoded key [RFC 9580, Section 5.1.6]",[RFC 9580]
+26,X448,"56 octets [RFC 9580, Section 5.5.5.8]",56 octets,N/A,"56 octets, size octet, encoded key [RFC 9580, Section 5.1.7]",[RFC 9580]
+27,Ed25519,"32 octets [RFC 9580, Section 5.5.5.9]",32 octets,"64 octets [RFC 9580, Section 5.2.3.4]",,[RFC 9580]
+28,Ed448,"57 octets [RFC 9580, Section 5.5.5.10]",57 octets,"114 octets [RFC 9580, Section 5.2.3.5]",,[RFC 9580]
+29,Unassigned,,,,,
+30,ML-DSA-65+Ed25519,"32-octet Ed25519 public key Table 6,
+      1952-octet ML-DSA-65 public key Table 7","32-octet Ed25519 secret key Table 6, 32-octet ML-DSA-65 secret key Table 7","64-octet Ed25519 signature Table 6,
+      3309-octet ML-DSA-65 signature Table 7",N/A,"[RFC 9980, Section 5]"
+31,ML-DSA-87+Ed448,"57-octet Ed448 public key Table 6,
+      2592-octet ML-DSA-87 public key Table 7","57-octet Ed448 secret key Table 6, 32-octet ML-DSA-87 secret key Table 7","114-octet Ed448 signature Table 6,
+      4627-octet ML-DSA-87 signature Table 7",N/A,"[RFC 9980, Section 5]"
+32,SLH-DSA-SHAKE-128s,32-octet public key Table 8,64-octet secret key Table 8,7856-octet signature Table 8,N/A,"[RFC 9980, Section 6.1]"
+33,SLH-DSA-SHAKE-128f,32-octet public key Table 8,64-octet secret key Table 8,17088-octet signature Table 8,N/A,"[RFC 9980, Section 6.1]"
+34,SLH-DSA-SHAKE-256s,64-octet public key Table 8,128-octet secret key Table 8,29792-octet signature Table 8,N/A,"[RFC 9980, Section 6.1]"
+35,ML-KEM-768+X25519,"32-octet X25519 public key Table 3,
+      1184-octet ML-KEM-768 public key Table 4","32-octet X25519 secret key Table 3, 64-octet ML-KEM-768 secret key Table 4",N/A,"32-octet X25519 ciphertext, 1088-octet ML-KEM-768 ciphertext, 1 octet remaining length, [1-octet algorithm ID in the case of v3 PKESK,] n octets wrapped session key [RFC 9980, Section 4.3.1]","[RFC 9980, Section 4]"
+36,ML-KEM-1024+X448,"56-octet X448 public key Table 3,
+      1568-octet ML-KEM-1024 public key Table 4","56-octet X448 secret key Table 3, 64-octet ML-KEM-1024 secret key Table 4",N/A,"56-octet X448 ciphertext, 1568-octet ML-KEM-1024 ciphertext, 1 octet remaining length, [1-octet algorithm ID in the case of v3 PKESK,] n octets wrapped session key [RFC 9980, Section 4.3.1]","[RFC 9980, Section 4]"
+37-99,Unassigned,,,,,
+100-110,Private or Experimental Use,,,,,
+111-255,Unassigned,,,,,

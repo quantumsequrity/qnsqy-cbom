@@ -1,0 +1,485 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "A line of `qnsqy-cbom scan --format jsonl`",
+  "description": "Every line is one of these four. The first line of a result is the one of the scan.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/scan"
+    },
+    {
+      "$ref": "#/definitions/asset"
+    },
+    {
+      "$ref": "#/definitions/finding"
+    },
+    {
+      "$ref": "#/definitions/not-read"
+    }
+  ],
+  "definitions": {
+    "scan": {
+      "type": "object",
+      "description": "The first line: the scan",
+      "required": [
+        "record",
+        "formatVersion",
+        "tool",
+        "version",
+        "time",
+        "scanned",
+        "filesExamined",
+        "assets",
+        "findings",
+        "incomplete",
+        "filesNotRead",
+        "filesPartlyRead",
+        "filesNotUnderstood",
+        "limitsReached",
+        "archivesNotOpened",
+        "programsNotRead"
+      ],
+      "properties": {
+        "record": {
+          "type": "string",
+          "description": "`scan`",
+          "const": "scan"
+        },
+        "formatVersion": {
+          "type": "integer",
+          "description": "Goes up when a field is taken away or changes its meaning",
+          "minimum": 0,
+          "const": 1
+        },
+        "tool": {
+          "type": "string",
+          "description": "`qnsqy-cbom`"
+        },
+        "version": {
+          "type": "string",
+          "description": "Its version"
+        },
+        "time": {
+          "type": "string",
+          "description": "The time of the scan"
+        },
+        "scanned": {
+          "type": "array",
+          "description": "The paths that were given",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filesExamined": {
+          "type": "integer",
+          "description": "Files that were looked at",
+          "minimum": 0
+        },
+        "assets": {
+          "type": "integer",
+          "description": "How many lines of assets follow",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "integer",
+          "description": "How many lines of findings follow",
+          "minimum": 0
+        },
+        "incomplete": {
+          "type": "boolean",
+          "description": "`true` when something was left out"
+        },
+        "filesNotRead": {
+          "type": "integer",
+          "description": "Files that could not be read",
+          "minimum": 0
+        },
+        "filesPartlyRead": {
+          "type": "integer",
+          "description": "Files that were read in part",
+          "minimum": 0
+        },
+        "filesNotUnderstood": {
+          "type": "integer",
+          "description": "Files that name cryptography in a form that is not read",
+          "minimum": 0
+        },
+        "limitsReached": {
+          "type": "array",
+          "description": "Limits that were reached",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cipherSuitesNotTakenApart": {
+          "type": "integer",
+          "description": "With `assess`: how many different cipher suites, groups and signature schemes of the CBOM were not judged by their algorithms, because it names more than are taken apart",
+          "minimum": 1
+        },
+        "archivesNotOpened": {
+          "type": "object",
+          "description": "Archives, disk images and file systems that stayed closed, by kind",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "programsNotRead": {
+          "type": "object",
+          "description": "Programs that were only searched, by kind",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "about": {
+          "type": "array",
+          "description": "What `--target-name`, `--author` and their relatives say",
+          "items": {
+            "type": "string"
+          }
+        },
+        "operatingSystems": {
+          "type": "array",
+          "description": "The operating systems that the files say they are",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repositories": {
+          "type": "array",
+          "description": "The git repositories at the top of the scanned folders",
+          "items": {
+            "type": "string"
+          }
+        },
+        "policies": {
+          "type": "array",
+          "description": "The policies that the result was judged by (`--policy`)",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Its word, as in the rule of its findings (`policy/cnsa-2.0`)"
+              },
+              "title": {
+                "type": "string",
+                "description": "What it is"
+              },
+              "source": {
+                "type": "string",
+                "description": "The document that it rests on"
+              },
+              "note": {
+                "type": "string",
+                "description": "What it says of itself: what its list does not say, and how it is read"
+              }
+            }
+          }
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "description": "An asset",
+      "required": [
+        "record",
+        "id",
+        "kind",
+        "name",
+        "basis",
+        "evidence",
+        "places",
+        "at"
+      ],
+      "properties": {
+        "record": {
+          "type": "string",
+          "description": "`asset`",
+          "const": "asset"
+        },
+        "id": {
+          "type": "string",
+          "description": "Its identifier, the `bom-ref` of the CBOM"
+        },
+        "kind": {
+          "type": "string",
+          "description": "`algorithm`, `certificate`, `protocol settings`, `library`, `offered` for what a device only can do, or the type of the material as CycloneDX names it, such as `private-key`"
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name"
+        },
+        "basis": {
+          "type": "string",
+          "description": "How it is known: the words of the property `basis`",
+          "enum": [
+            "read",
+            "family-only",
+            "assumed",
+            "mentioned",
+            "reported"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "description": "What it is in the system: the words of the property `evidence`",
+          "enum": [
+            "present",
+            "configured",
+            "referenced",
+            "linked",
+            "loaded",
+            "observed",
+            "offered",
+            "mentioned",
+            "assumed",
+            "reported",
+            "unresolved"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "description": "The highest severity of its findings, where it has any",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "description": "The rules of its findings, where it has any",
+          "items": {
+            "type": "string"
+          }
+        },
+        "places": {
+          "type": "integer",
+          "description": "How many places it has",
+          "minimum": 0
+        },
+        "at": {
+          "type": "array",
+          "description": "The first 20 of them",
+          "items": {
+            "$ref": "#/definitions/place"
+          }
+        },
+        "state": {
+          "type": "string",
+          "description": "The state of the key or the certificate, in the words of CycloneDX",
+          "enum": [
+            "pre-activation",
+            "active",
+            "suspended",
+            "deactivated",
+            "compromised",
+            "revoked",
+            "destroyed"
+          ]
+        },
+        "seenIn": {
+          "type": "array",
+          "description": "The kinds of its places",
+          "items": {
+            "type": "string",
+            "enum": [
+              "program-code",
+              "compiled-program",
+              "settings",
+              "package-list",
+              "key-or-certificate-file",
+              "protected-data",
+              "key-service",
+              "running-program",
+              "network",
+              "offered",
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "description": "A finding",
+      "required": [
+        "record",
+        "severity",
+        "category",
+        "rule",
+        "asset",
+        "name",
+        "message",
+        "advice",
+        "source"
+      ],
+      "properties": {
+        "record": {
+          "type": "string",
+          "description": "`finding`",
+          "const": "finding"
+        },
+        "severity": {
+          "type": "string",
+          "description": "How severe it is",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "The question that it answers: the words of the property `category`",
+          "enum": [
+            "weak-today",
+            "harvest-now-decrypt-later",
+            "protection",
+            "lifecycle",
+            "quantum-deadline",
+            "policy",
+            "quantum-reduced",
+            "needs-review",
+            "post-quantum"
+          ]
+        },
+        "rule": {
+          "type": "string",
+          "description": "The rule"
+        },
+        "asset": {
+          "type": "string",
+          "description": "The `id` of the asset that it is about"
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of that asset"
+        },
+        "message": {
+          "type": "string",
+          "description": "What is wrong"
+        },
+        "advice": {
+          "type": "string",
+          "description": "What to do"
+        },
+        "source": {
+          "type": "string",
+          "description": "The document that the rule rests on"
+        },
+        "state": {
+          "type": "string",
+          "description": "The state of the key or the certificate, in the words of CycloneDX",
+          "enum": [
+            "pre-activation",
+            "active",
+            "suspended",
+            "deactivated",
+            "compromised",
+            "revoked",
+            "destroyed"
+          ]
+        },
+        "cwe": {
+          "type": "integer",
+          "description": "The number in the Common Weakness Enumeration, where there is one",
+          "minimum": 0
+        },
+        "deprecatedAfter": {
+          "type": "integer",
+          "description": "The year after which NIST IR 8547 advises against the algorithm",
+          "minimum": 0
+        },
+        "disallowedAfter": {
+          "type": "integer",
+          "description": "The year after which NIST IR 8547 no longer allows it",
+          "minimum": 0
+        },
+        "path": {
+          "type": "string",
+          "description": "The path, inside archives with `!/`"
+        },
+        "line": {
+          "type": "integer",
+          "description": "The line, where there is one",
+          "minimum": 0
+        },
+        "places": {
+          "type": "integer",
+          "description": "How many places it has, when there are more than one. The entry of the asset has the first 20 of them",
+          "minimum": 0
+        },
+        "inImage": {
+          "type": "string",
+          "description": "In a container image: that a later layer removes or replaces the file"
+        }
+      }
+    },
+    "not-read": {
+      "type": "object",
+      "description": "Something that was not read, or in part",
+      "required": [
+        "record",
+        "reason"
+      ],
+      "properties": {
+        "record": {
+          "type": "string",
+          "description": "`not-read`",
+          "const": "not-read"
+        },
+        "path": {
+          "type": "string",
+          "description": "The path. A line that counts files has none, and neither has the one for what an option such as `--no-code` left out"
+        },
+        "line": {
+          "type": "integer",
+          "description": "The line, where there is one",
+          "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "description": "How many files, in a line that counts them",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why"
+        }
+      }
+    },
+    "place": {
+      "type": "object",
+      "description": "A place",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The path, inside archives with `!/`"
+        },
+        "line": {
+          "type": "integer",
+          "description": "The line, where there is one",
+          "minimum": 0
+        },
+        "inImage": {
+          "type": "string",
+          "description": "In a container image: that a later layer removes or replaces the file"
+        }
+      }
+    }
+  }
+}

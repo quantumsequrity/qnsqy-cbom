@@ -1,0 +1,404 @@
+.\" Made by scripts/gen-cli-pages.py from the help of the program.
+.TH QNSQY\-CBOM 1 "" "qnsqy\-cbom 0.1.0" "User Commands"
+.SH NAME
+qnsqy\-cbom \- list the cryptography in files, programs and settings (CBOM)
+.SH SYNOPSIS
+.PP
+.B qnsqy\-cbom scan
+[OPTIONS] [PATH]...
+.PP
+.B qnsqy\-cbom assess
+[OPTIONS] <CBOM>
+.PP
+.B qnsqy\-cbom merge
+[OPTIONS] <SBOM> <CBOM> [MORE]...
+.PP
+.B qnsqy\-cbom diff
+[OPTIONS] <OLD> <NEW>
+.PP
+.B qnsqy\-cbom plan
+[OPTIONS] <CBOM>
+.PP
+.B qnsqy\-cbom validate
+[OPTIONS] <FILE>
+.PP
+.B qnsqy\-cbom rules
+[OPTIONS]
+.PP
+.B qnsqy\-cbom doctor
+[OPTIONS]
+.PP
+.B qnsqy\-cbom mcp
+[OPTIONS]
+.SH DESCRIPTION
+Finds keys, certificates, keystores, encrypted data and protocol settings in files and writes a Cryptography Bill of Materials (CBOM) in CycloneDX.
+.PP
+It can add the result to an SBOM that exists, so that software and cryptography are in one file, and compare two results. It can also judge a CBOM that another tool wrote, by the same rules.
+.PP
+It works offline, opens no network connection, changes nothing in the files it reads, and never writes key material to an output.
+.PP
+No findings is not proof that no cryptography is present, and no result of this tool is a certification.
+.SH COMMANDS
+.SS "scan"
+Scan files and folders and report the cryptographic assets found.
+.TP
+\fI[PATH]...\fR
+Files and folders to scan
+.TP
+\fB\-\-running\fR
+Also inventory loaded libraries and kernel and CPU capabilities on Linux. With no PATH, read only the running system
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Write the result to this file (created owner\-only; not replaced unless \-\-force is given). "\-" is standard output
+.TP
+\fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text, cyclonedx, cyclonedx\-1.6, spdx (2.3), spdx\-3.0.1, sarif, markdown, csv, html, jsonl. Default: text on the terminal; with \-\-output, the format the file name suggests, else cyclonedx
+.TP
+\fB\-\-write\fR \fIFORMAT=FILE\fR
+Write one more output, as FORMAT=FILE; may be given several times
+.TP
+\fB\-\-sbom\fR \fIFILE\fR
+Add the result to this SBOM (CycloneDX 1.4 to 1.7, or SPDX 2.2 or 2.3, in JSON) and write the merged SBOM as the result: one file with software and cryptography. The SBOM itself is not changed
+.TP
+\fB\-\-drop\-signature\fR
+With \-\-sbom: remove the signature of a signed SBOM instead of refusing to add to it
+.TP
+\fB\-\-baseline\fR \fIFILE\fR
+Compare with this earlier CBOM and report what is new. With \-\-fail\-on, only new findings count
+.TP
+\fB\-\-force\fR
+Replace output files that exist. Only a normal file is replaced: a pipe or a device is written into, and a link is followed
+.TP
+\fB\-\-no\-recursive\fR
+Do not enter sub\-folders
+.TP
+\fB\-\-one\-file\-system\fR
+Stay on the file system of each path given
+.TP
+\fB\-\-ignore\fR \fIPATTERN\fR
+Leave out paths that match this pattern (as in a .gitignore, without negation); may be given several times
+.TP
+\fB\-\-no\-ignore\-file\fR
+Do not read the file .cbomignore of a scanned folder. Only the one in the folder that was named is read, and none in the folders below it
+.TP
+\fB\-\-no\-archives\fR
+Do not look inside archives (ZIP, JAR, tar, gzip)
+.TP
+\fB\-\-deep\fR
+Also search binary files (programs, firmware, databases, network captures) for certificates and keys that lie inside them. Every such file is read whole, which makes a scan much slower
+.TP
+\fB\-\-no\-programs\fR
+Do not read compiled programs for the libraries and the functions they can call
+.TP
+\fB\-\-no\-code\fR
+Do not read program code for the calls of cryptographic functions
+.TP
+\fB\-\-functions\fR \fIFILE.json\fR
+Add exact function\-to\-algorithm mappings for source and compiled programs
+.TP
+\fB\-\-policy\fR \fINAME|FILE\fR
+Judge the result by a policy: a list of the algorithms allowed. A built\-in name (cnsa\-2.0, or cnsa\-1.0 for the older list) or a JSON file of one\(aqs own; may be given several times
+.TP
+\fB\-\-fail\-on\fR \fISEVERITY\fR
+Exit with 1 when a finding is at or above this severity: critical, high, medium, low, info. Default: never
+.TP
+\fB\-\-strict\fR
+Exit with 3 when the scan is incomplete: files that could not be read, limits reached, ignored paths, archives that are not opened, and files that name cryptography in a form that is not read. Program code in a language that is not read counts only when it names cryptography; every report names the language in any case
+.TP
+\fB\-\-vulnerabilities\fR
+Also write the findings as CycloneDX "vulnerabilities" entries
+.TP
+\fB\-\-timestamp\fR \fITIME\fR
+The time of the scan, RFC 3339 (2026\-11\-28T12:00:00Z). Certificates are judged valid or expired against it. Default: the environment variable SOURCE_DATE_EPOCH, else now. With a fixed time the same files give the same output
+.TP
+\fB\-\-serial\fR \fIURN\fR
+The serial number of the CBOM (urn:uuid:...). Default: random, or derived from the content when the time is fixed
+.TP
+\fB\-\-max\-files\fR \fIN\fR
+Examine at most this many files of the disk. The files inside an archive do not count here: an archive has limits of its own, which \fBqnsqy\-cbom doctor\fR shows
+.TP
+\fB\-\-max\-file\-size\fR \fIBYTES\fR
+Read files up to this size whole, in bytes; of a larger text only the start is read, of any other file its start and its end
+.TP
+\fB\-\-max\-seconds\fR \fISECONDS\fR
+The most seconds that the scan may take. A scan that reaches them gives what it found until then, and says that it is not whole (with \-\-strict: exit code 3). Without it a scan ends when all is read
+.TP
+\fB\-\-target\-name\fR \fINAME\fR
+The name of what is scanned, for the document. Default: the path
+.TP
+\fB\-\-target\-version\fR \fIVERSION\fR
+The version of what is scanned, for the document
+.TP
+\fB\-\-target\-producer\fR \fINAME\fR
+The organisation that makes what is scanned, for the document, as "Name" or "Name <mail address>"
+.TP
+\fB\-\-author\fR \fINAME\fR
+A person who made the document, as "Name" or "Name <mail address>"; may be given several times
+.TP
+\fB\-\-author\-organization\fR \fINAME\fR
+The organisation that made the document, as "Name" or "Name <mail address>"
+.TP
+\fB\-\-key\-names\fR
+Write the names of keys in saved lists of key services (AWS KMS, Azure Key Vault, Google Cloud KMS, Vault). They hold numbers of accounts and names of projects, so the result only says that they were withheld
+.TP
+\fB\-\-no\-repository\fR
+Do not read the address, the branch and the commit of a git repository that lies at the top of a scanned folder
+.TP
+\fB\-\-sandbox\fR \fIMODE\fR
+Restrict the process before the first file is read, where the system can (Linux, with Landlock): no writing outside the folders of the outputs, no running of programs, no TCP connection. auto (the default), require (stop when it is not in force in full) or off
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but the result and errors
+.SS "assess"
+Judge a CBOM that exists, of this tool or of another, by the rules and policies of a scan.
+.TP
+\fI<CBOM>\fR
+The CBOM to judge: a CycloneDX 1.6 or 1.7 file in JSON, written by this tool or by another (a tool that reads source code, for one). It is not changed
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Write the result to this file (created owner\-only; not replaced unless \-\-force is given). "\-" is standard output
+.TP
+\fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text, cyclonedx (the document itself, with the findings added to each asset), spdx (2.3), spdx\-3.0.1, sarif, markdown, csv, html, jsonl. Default: text on the terminal; with \-\-output, the format the file name suggests, else cyclonedx
+.TP
+\fB\-\-write\fR \fIFORMAT=FILE\fR
+Write one more output, as FORMAT=FILE; may be given several times
+.TP
+\fB\-\-force\fR
+Replace output files that exist. Only a normal file is replaced: a pipe or a device is written into, and a link is followed
+.TP
+\fB\-\-policy\fR \fINAME|FILE\fR
+Judge the assets by a policy too: a list of the algorithms allowed. A built\-in name (cnsa\-2.0, or cnsa\-1.0 for the older list) or a JSON file of one\(aqs own; may be given several times
+.TP
+\fB\-\-fail\-on\fR \fISEVERITY\fR
+Exit with 1 when a finding is at or above this severity: critical, high, medium, low, info. Default: never
+.TP
+\fB\-\-timestamp\fR \fITIME\fR
+The time of the assessment, RFC 3339. A certificate that states no state is judged valid or expired against it. Default: the environment variable SOURCE_DATE_EPOCH, else now
+.TP
+\fB\-\-sandbox\fR \fIMODE\fR
+Restrict the process before the document is read, as \fBscan\fR does: auto (the default), require or off
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but the result and errors
+.SS "merge"
+Add the cryptographic assets of a CBOM to an SBOM that exists.
+.TP
+\fI<SBOM>\fR
+The SBOM to add to: CycloneDX 1.4 to 1.7, or SPDX 2.2 or 2.3, in JSON. It is not changed
+.TP
+\fI<CBOM>\fR
+The CBOM whose cryptographic assets are added: a CycloneDX file written by this tool, or the result of \fBassess\fR for a CBOM of another tool
+.TP
+\fI[MORE]...\fR
+With \-\-join: more CBOMs
+.TP
+\fB\-\-join\fR
+Join CBOMs into one, in place of adding to an SBOM: every file given is a CycloneDX 1.6 or 1.7 CBOM, of this tool or of another. Each keeps its own settings, programs and relations under its name; an algorithm, a certificate or a key that several hold stands once, with the places of all. With \-\-link: only an overview that points at each file
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Write the merged SBOM, or with \-\-link the CBOM, to this file. Default, and with "\-": standard output
+.TP
+\fB\-\-force\fR
+Replace the output file when it exists. Only a normal file is replaced: a pipe or a device is written into, and a link is followed
+.TP
+\fB\-\-drop\-signature\fR
+Remove the signature of a signed SBOM instead of refusing to add to it. With \-\-link: the signature of the CBOM
+.TP
+\fB\-\-link\fR
+Leave the SBOM as it is, with its signature, and write the CBOM with a link to it (BOM\-Link) and its SHA\-256
+.TP
+\fB\-\-timestamp\fR \fITIME\fR
+The time of the merge, RFC 3339. Default: the environment variable SOURCE_DATE_EPOCH, else now
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but the result and errors
+.SS "diff"
+Compare two CBOMs: what is new, what is gone, what changed.
+.TP
+\fI<OLD>\fR
+The earlier CBOM (a CycloneDX file written by this tool, or an SBOM one was merged into)
+.TP
+\fI<NEW>\fR
+The later CBOM
+.TP
+\fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text or json. Default: text
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Write the result to this file. Default, and with "\-": standard output
+.TP
+\fB\-\-force\fR
+Replace the output file when it exists. Only a normal file is replaced: a pipe or a device is written into, and a link is followed
+.TP
+\fB\-\-fail\-on\fR \fISEVERITY\fR
+Exit with 1 when a new finding is at or above this severity: critical, high, medium, low, info. Default: never
+.SS "plan"
+Turn a CBOM into a plan: what to change first, how it can be changed, what has to be changed with it, and what stands in the way.
+.TP
+\fI<CBOM>\fR
+The CBOM to plan from: a CycloneDX 1.6 or 1.7 file in JSON, written by this tool or by another. It is not changed
+.TP
+\fB\-\-data\-years\fR \fIYEARS\fR
+How many years data has to stay secret. Together with \-\-migration\-years the plan then says whether that time is long enough: a scenario with these numbers, not a prediction
+.TP
+\fB\-\-migration\-years\fR \fIYEARS\fR
+How many years the migration takes
+.TP
+\fB\-\-horizon\fR \fIYEAR\fR
+The year from which a quantum computer is to be reckoned with in that scenario. Default: 2035, the year after which NIST IR 8547 no longer allows the algorithms that it would break
+.TP
+\fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text, json, csv, markdown or html. Default: text on the terminal; with \-\-output, the format the file name suggests, else text
+.TP
+\fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
+Write the result to this file. Default, and with "\-": standard output
+.TP
+\fB\-\-force\fR
+Replace the output file when it exists. Only a normal file is replaced: a pipe or a device is written into, and a link is followed
+.TP
+\fB\-\-policy\fR \fINAME|FILE\fR
+Plan by a policy too: a built\-in name (cnsa\-2.0, or cnsa\-1.0 for the older list) or a JSON file of one\(aqs own; may be given several times
+.TP
+\fB\-\-timestamp\fR \fITIME\fR
+The time of the plan, RFC 3339. Default: the environment variable SOURCE_DATE_EPOCH, else now
+.TP
+\fB\-\-sandbox\fR \fIMODE\fR
+Restrict the process before the document is read, as \fBscan\fR does: auto (the default), require or off
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print nothing but the result and errors
+.SS "validate"
+Check a CBOM or SBOM against its official schema, offline.
+.TP
+\fI<FILE>\fR
+The CBOM or SBOM to check
+.TP
+\fB\-\-schema\fR \fISCHEMA\fR
+The schema to check against: cyclonedx\-1.4 to cyclonedx\-1.7, spdx\-2.3, spdx\-3.0.1, sarif\-2.1.0. Default: what the file says it is
+.TP
+\fB\-\-empty\-fields\fR
+Also list which fields of a CycloneDX CBOM are empty that the standard and the guidelines of CERT\-In (version 2.0, table 9) ask for: by type of asset, with a count and an example. It is a list, not a grade
+.SS "rules"
+List what the tool reads and the rules it applies.
+.TP
+\fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text or json. Default: text
+.SS "doctor"
+Show what this build can do on this system: the version, whether the restriction of the process is in force, the schemas inside.
+.TP
+\fB\-\-format\fR \fIFORMAT\fR
+The format of the result: text or json. Default: text
+.SS "mcp"
+Let an assistant on this computer use the tool: a server of the Model Context Protocol on standard input and output.
+.TP
+\fB\-\-root\fR \fIFOLDER\fR
+A folder that may be read, with everything below it; may be given several times. Without one the server starts and reads no file
+.TP
+\fB\-\-write\-to\fR \fIFOLDER\fR
+The one folder in which the assistant may have results written as new files. No file there is replaced. Without it nothing is written
+.TP
+\fB\-\-max\-seconds\fR \fISECONDS\fR
+The most seconds that one scan may take. A scan that reaches them gives what it found until then, and says that it is not whole [default: 300]
+.TP
+\fB\-\-sandbox\fR \fIMODE\fR
+Restrict the process (Linux) before the first request is read, so that it can only read the folders of \-\-root and only write in that of \-\-write\-to: auto (when the system offers it), require (stop when it is not in force in full), off
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Print no note to standard error
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print the help, of the program or of a command.
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print the version.
+.SH EXIT STATUS
+.TP
+\fB0\fR
+Success, and no finding at or above the chosen threshold.
+.TP
+\fB1\fR
+A finding at or above the chosen threshold, a baseline that was exceeded, or a policy that an asset fails.
+.TP
+\fB2\fR
+Wrong usage.
+.TP
+\fB3\fR
+The scan was incomplete and \fB\-\-strict\fR was given.
+.TP
+\fB4\fR
+A document does not meet its schema.
+.TP
+\fB5\fR
+An input or output error, or an action a safety rule refused.
+.TP
+\fB70\fR
+A defect in this tool.
+.SH ENVIRONMENT
+.TP
+\fBSOURCE_DATE_EPOCH\fR
+The time of the scan in seconds since 1970, where \-\-timestamp is not given. With a fixed time the same files give the same output.
+.SH FILES
+.TP
+\fI.cbomignore\fR
+Patterns of paths to leave out, in a folder that is scanned; \-\-no\-ignore\-file passes them over.
+.SH EXAMPLES
+.PP
+A report of two folders on the terminal:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom scan /etc /srv/app
+.fi
+.RE
+.PP
+The list as a CBOM in CycloneDX, and a report for people:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom scan /srv/app \-\-output app.cbom.json \-\-write html=report.html
+.fi
+.RE
+.PP
+What to change first, how, and what hangs on it:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom plan app.cbom.json
+.fi
+.RE
+.PP
+What is new since the last scan, and an exit code for a pipeline:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom scan /srv/app \-\-baseline last.cbom.json \-\-fail\-on high
+.fi
+.RE
+.PP
+Whether every algorithm is on a list of allowed ones:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom scan /srv/app \-\-policy cnsa\-2.0
+.fi
+.RE
+.PP
+One file with software and cryptography, from an SBOM that exists:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom scan /srv/app \-\-sbom app.sbom.json \-\-output app.with\-crypto.json
+.fi
+.RE
+.PP
+Whether a file meets its official schema:
+.PP
+.RS 4
+.nf
+qnsqy\-cbom validate app.cbom.json
+.fi
+.RE
+.SH SEE ALSO
+README.md, FEATURES.md and GUIDE.md beside this program, in the folder of its documents.

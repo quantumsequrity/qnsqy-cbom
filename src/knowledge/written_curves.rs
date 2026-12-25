@@ -1,0 +1,385 @@
+//! Elliptic curves that a key has written out by their numbers.
+//!
+//! A key can hold the field, the equation, the generator and the order of its
+//! curve instead of the name of the curve (`specifiedCurve`). RFC 5480,
+//! section 2.1.1: "This choice MUST NOT be used." The numbers are compared
+//! with those of the known curves. All of them count: a curve with a
+//! generator of someone's own is another curve, and whoever chose it can know
+//! the private key to a public key of the real one.
+//!
+//! The numbers are those of SEC 2 (version 2, January 2010), section 2, and
+//! of RFC 5639, section 3. For each curve it was checked by arithmetic that
+//! its generator lies on it and that its order leads to the neutral element.
+
+/// The numbers of one curve over a prime field, in hexadecimal and without
+/// leading zeros: `y^2 = x^3 + ax + b` modulo `p`, the generator `(x, y)` and
+/// its order `n`.
+struct Numbers {
+    name: &'static str,
+    p: &'static str,
+    a: &'static str,
+    b: &'static str,
+    x: &'static str,
+    y: &'static str,
+    n: &'static str,
+}
+
+/// The numbers of a curve as a key has them, each in bytes, the first byte
+/// the highest one.
+#[derive(Debug, Clone, Copy)]
+pub struct Written<'a> {
+    /// The prime of the field
+    pub p: &'a [u8],
+    /// The coefficient `a`
+    pub a: &'a [u8],
+    /// The coefficient `b`
+    pub b: &'a [u8],
+    /// The generator as an encoded point (SEC 1, section 2.3.3)
+    pub generator: &'a [u8],
+    /// The order of the generator
+    pub n: &'a [u8],
+}
+
+/// What the numbers of a curve say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    /// They are all those of this curve
+    Whole(&'static str),
+    /// The field and the equation are those of this curve, the generator or
+    /// the order is not
+    OtherGenerator(&'static str),
+}
+
+/// The curves by name, each with the first coordinate of its generator and
+/// its order, in hexadecimal.
+pub fn generators_and_orders() -> impl Iterator<Item = (&'static str, [&'static str; 2])> {
+    CURVES.iter().map(|curve| (curve.name, [curve.x, curve.n]))
+}
+
+/// Whether bytes are this number.
+fn is(bytes: &[u8], hex: &str) -> bool {
+    let start = bytes.iter().take_while(|byte| **byte == 0).count();
+    let bytes = bytes.get(start..).unwrap_or_default();
+    let digits = hex.len().div_ceil(2);
+    if bytes.is_empty() || bytes.len() != digits {
+        return bytes.is_empty() && hex == "0";
+    }
+    let mut left = hex.bytes().rev();
+    bytes.iter().rev().all(|byte| {
+        let low = left.next().unwrap_or(b'0');
+        let high = left.next().unwrap_or(b'0');
+        let value = |c: u8| (c as char).to_digit(16);
+        value(low) == Some(u32::from(byte & 15)) && value(high) == Some(u32::from(byte >> 4))
+    })
+}
+
+/// Whether an encoded point is the generator of this curve.
+fn is_generator(point: &[u8], curve: &Numbers) -> bool {
+    let Some((form, rest)) = point.split_first() else {
+        return false;
+    };
+    let odd = curve.y.ends_with(['1', '3', '5', '7', '9', 'B', 'D', 'F']);
+    match form {
+        2 | 3 => is(rest, curve.x) && (*form == 3) == odd,
+        4 | 6 | 7 if rest.len() % 2 == 0 => {
+            let (x, y) = rest.split_at(rest.len() / 2);
+            is(x, curve.x) && is(y, curve.y) && (*form == 4 || (*form == 7) == odd)
+        }
+        _ => false,
+    }
+}
+
+/// The known curve that these numbers belong to.
+#[must_use]
+pub fn known(written: Written<'_>) -> Option<Match> {
+    let curve = CURVES
+        .iter()
+        .find(|curve| is(written.p, curve.p) && is(written.a, curve.a) && is(written.b, curve.b))?;
+    let whole = is(written.n, curve.n) && is_generator(written.generator, curve);
+    Some(if whole {
+        Match::Whole(curve.name)
+    } else {
+        Match::OtherGenerator(curve.name)
+    })
+}
+
+#[rustfmt::skip]
+const CURVES: &[Numbers] = &[
+    Numbers {
+        name: "secp192k1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFEE37",
+        a: "0",
+        b: "3",
+        x: "DB4FF10EC057E9AE26B07D0280B7F4341DA5D1B1EAE06C7D",
+        y: "9B2F2F6D9C5628A7844163D015BE86344082AA88D95E2F9D",
+        n: "FFFFFFFFFFFFFFFFFFFFFFFE26F2FC170F69466A74DEFD8D",
+    },
+    Numbers {
+        name: "secp192r1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFFFFFFFFFF",
+        a: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFFFFFFFFFC",
+        b: "64210519E59C80E70FA7E9AB72243049FEB8DEECC146B9B1",
+        x: "188DA80EB03090F67CBF20EB43A18800F4FF0AFD82FF1012",
+        y: "7192B95FFC8DA78631011ED6B24CDD573F977A11E794811",
+        n: "FFFFFFFFFFFFFFFFFFFFFFFF99DEF836146BC9B1B4D22831",
+    },
+    Numbers {
+        name: "secp224k1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFE56D",
+        a: "0",
+        b: "5",
+        x: "A1455B334DF099DF30FC28A169A467E9E47075A90F7E650EB6B7A45C",
+        y: "7E089FED7FBA344282CAFBD6F7E319F7C0B0BD59E2CA4BDB556D61A5",
+        n: "10000000000000000000000000001DCE8D2EC6184CAF0A971769FB1F7",
+    },
+    Numbers {
+        name: "secp224r1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000000000000000000000001",
+        a: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFE",
+        b: "B4050A850C04B3ABF54132565044B0B7D7BFD8BA270B39432355FFB4",
+        x: "B70E0CBD6BB4BF7F321390B94A03C1D356C21122343280D6115C1D21",
+        y: "BD376388B5F723FB4C22DFE6CD4375A05A07476444D5819985007E34",
+        n: "FFFFFFFFFFFFFFFFFFFFFFFFFFFF16A2E0B8F03E13DD29455C5C2A3D",
+    },
+    Numbers {
+        name: "secp256k1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F",
+        a: "0",
+        b: "7",
+        x: "79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798",
+        y: "483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8",
+        n: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141",
+    },
+    Numbers {
+        name: "secp256r1",
+        p: "FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF",
+        a: "FFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFC",
+        b: "5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B",
+        x: "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296",
+        y: "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5",
+        n: "FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551",
+    },
+    Numbers {
+        name: "secp384r1",
+        p: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFF0000000000000000FFFFFFFF",
+        a: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFF0000000000000000FFFFFFFC",
+        b: "B3312FA7E23EE7E4988E056BE3F82D19181D9C6EFE8141120314088F5013875AC656398D8A2ED19D2A85C8EDD3EC2AEF",
+        x: "AA87CA22BE8B05378EB1C71EF320AD746E1D3B628BA79B9859F741E082542A385502F25DBF55296C3A545E3872760AB7",
+        y: "3617DE4A96262C6F5D9E98BF9292DC29F8F41DBD289A147CE9DA3113B5F0B8C00A60B1CE1D7E819D7A431D7C90EA0E5F",
+        n: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973",
+    },
+    Numbers {
+        name: "secp521r1",
+        p: "1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        a: "1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC",
+        b: "51953EB9618E1C9A1F929A21A0B68540EEA2DA725B99B315F3B8B489918EF109E156193951EC7E937B1652C0BD3BB1BF073573DF883D2C34F1EF451FD46B503F00",
+        x: "C6858E06B70404E9CD9E3ECB662395B4429C648139053FB521F828AF606B4D3DBAA14B5E77EFE75928FE1DC127A2FFA8DE3348B3C1856A429BF97E7E31C2E5BD66",
+        y: "11839296A789A3BC0045C8A5FB42C7D1BD998F54449579B446817AFBD17273E662C97EE72995EF42640C550B9013FAD0761353C7086A272C24088BE94769FD16650",
+        n: "1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409",
+    },
+    Numbers {
+        name: "brainpoolP160r1",
+        p: "E95E4A5F737059DC60DFC7AD95B3D8139515620F",
+        a: "340E7BE2A280EB74E2BE61BADA745D97E8F7C300",
+        b: "1E589A8595423412134FAA2DBDEC95C8D8675E58",
+        x: "BED5AF16EA3F6A4F62938C4631EB5AF7BDBCDBC3",
+        y: "1667CB477A1A8EC338F94741669C976316DA6321",
+        n: "E95E4A5F737059DC60DF5991D45029409E60FC09",
+    },
+    Numbers {
+        name: "brainpoolP160t1",
+        p: "E95E4A5F737059DC60DFC7AD95B3D8139515620F",
+        a: "E95E4A5F737059DC60DFC7AD95B3D8139515620C",
+        b: "7A556B6DAE535B7B51ED2C4D7DAA7A0B5C55F380",
+        x: "B199B13B9B34EFC1397E64BAEB05ACC265FF2378",
+        y: "ADD6718B7C7C1961F0991B842443772152C9E0AD",
+        n: "E95E4A5F737059DC60DF5991D45029409E60FC09",
+    },
+    Numbers {
+        name: "brainpoolP192r1",
+        p: "C302F41D932A36CDA7A3463093D18DB78FCE476DE1A86297",
+        a: "6A91174076B1E0E19C39C031FE8685C1CAE040E5C69A28EF",
+        b: "469A28EF7C28CCA3DC721D044F4496BCCA7EF4146FBF25C9",
+        x: "C0A0647EAAB6A48753B033C56CB0F0900A2F5C4853375FD6",
+        y: "14B690866ABD5BB88B5F4828C1490002E6773FA2FA299B8F",
+        n: "C302F41D932A36CDA7A3462F9E9E916B5BE8F1029AC4ACC1",
+    },
+    Numbers {
+        name: "brainpoolP192t1",
+        p: "C302F41D932A36CDA7A3463093D18DB78FCE476DE1A86297",
+        a: "C302F41D932A36CDA7A3463093D18DB78FCE476DE1A86294",
+        b: "13D56FFAEC78681E68F9DEB43B35BEC2FB68542E27897B79",
+        x: "3AE9E58C82F63C30282E1FE7BBF43FA72C446AF6F4618129",
+        y: "97E2C5667C2223A902AB5CA449D0084B7E5B3DE7CCC01C9",
+        n: "C302F41D932A36CDA7A3462F9E9E916B5BE8F1029AC4ACC1",
+    },
+    Numbers {
+        name: "brainpoolP224r1",
+        p: "D7C134AA264366862A18302575D1D787B09F075797DA89F57EC8C0FF",
+        a: "68A5E62CA9CE6C1C299803A6C1530B514E182AD8B0042A59CAD29F43",
+        b: "2580F63CCFE44138870713B1A92369E33E2135D266DBB372386C400B",
+        x: "D9029AD2C7E5CF4340823B2A87DC68C9E4CE3174C1E6EFDEE12C07D",
+        y: "58AA56F772C0726F24C6B89E4ECDAC24354B9E99CAA3F6D3761402CD",
+        n: "D7C134AA264366862A18302575D0FB98D116BC4B6DDEBCA3A5A7939F",
+    },
+    Numbers {
+        name: "brainpoolP224t1",
+        p: "D7C134AA264366862A18302575D1D787B09F075797DA89F57EC8C0FF",
+        a: "D7C134AA264366862A18302575D1D787B09F075797DA89F57EC8C0FC",
+        b: "4B337D934104CD7BEF271BF60CED1ED20DA14C08B3BB64F18A60888D",
+        x: "6AB1E344CE25FF3896424E7FFE14762ECB49F8928AC0C76029B4D580",
+        y: "374E9F5143E568CD23F3F4D7C0D4B1E41C8CC0D1C6ABD5F1A46DB4C",
+        n: "D7C134AA264366862A18302575D0FB98D116BC4B6DDEBCA3A5A7939F",
+    },
+    Numbers {
+        name: "brainpoolP256r1",
+        p: "A9FB57DBA1EEA9BC3E660A909D838D726E3BF623D52620282013481D1F6E5377",
+        a: "7D5A0975FC2C3057EEF67530417AFFE7FB8055C126DC5C6CE94A4B44F330B5D9",
+        b: "26DC5C6CE94A4B44F330B5D9BBD77CBF958416295CF7E1CE6BCCDC18FF8C07B6",
+        x: "8BD2AEB9CB7E57CB2C4B482FFC81B7AFB9DE27E1E3BD23C23A4453BD9ACE3262",
+        y: "547EF835C3DAC4FD97F8461A14611DC9C27745132DED8E545C1D54C72F046997",
+        n: "A9FB57DBA1EEA9BC3E660A909D838D718C397AA3B561A6F7901E0E82974856A7",
+    },
+    Numbers {
+        name: "brainpoolP256t1",
+        p: "A9FB57DBA1EEA9BC3E660A909D838D726E3BF623D52620282013481D1F6E5377",
+        a: "A9FB57DBA1EEA9BC3E660A909D838D726E3BF623D52620282013481D1F6E5374",
+        b: "662C61C430D84EA4FE66A7733D0B76B7BF93EBC4AF2F49256AE58101FEE92B04",
+        x: "A3E8EB3CC1CFE7B7732213B23A656149AFA142C47AAFBC2B79A191562E1305F4",
+        y: "2D996C823439C56D7F7B22E14644417E69BCB6DE39D027001DABE8F35B25C9BE",
+        n: "A9FB57DBA1EEA9BC3E660A909D838D718C397AA3B561A6F7901E0E82974856A7",
+    },
+    Numbers {
+        name: "brainpoolP320r1",
+        p: "D35E472036BC4FB7E13C785ED201E065F98FCFA6F6F40DEF4F92B9EC7893EC28FCD412B1F1B32E27",
+        a: "3EE30B568FBAB0F883CCEBD46D3F3BB8A2A73513F5EB79DA66190EB085FFA9F492F375A97D860EB4",
+        b: "520883949DFDBC42D3AD198640688A6FE13F41349554B49ACC31DCCD884539816F5EB4AC8FB1F1A6",
+        x: "43BD7E9AFB53D8B85289BCC48EE5BFE6F20137D10A087EB6E7871E2A10A599C710AF8D0D39E20611",
+        y: "14FDD05545EC1CC8AB4093247F77275E0743FFED117182EAA9C77877AAAC6AC7D35245D1692E8EE1",
+        n: "D35E472036BC4FB7E13C785ED201E065F98FCFA5B68F12A32D482EC7EE8658E98691555B44C59311",
+    },
+    Numbers {
+        name: "brainpoolP320t1",
+        p: "D35E472036BC4FB7E13C785ED201E065F98FCFA6F6F40DEF4F92B9EC7893EC28FCD412B1F1B32E27",
+        a: "D35E472036BC4FB7E13C785ED201E065F98FCFA6F6F40DEF4F92B9EC7893EC28FCD412B1F1B32E24",
+        b: "A7F561E038EB1ED560B3D147DB782013064C19F27ED27C6780AAF77FB8A547CEB5B4FEF422340353",
+        x: "925BE9FB01AFC6FB4D3E7D4990010F813408AB106C4F09CB7EE07868CC136FFF3357F624A21BED52",
+        y: "63BA3A7A27483EBF6671DBEF7ABB30EBEE084E58A0B077AD42A5A0989D1EE71B1B9BC0455FB0D2C3",
+        n: "D35E472036BC4FB7E13C785ED201E065F98FCFA5B68F12A32D482EC7EE8658E98691555B44C59311",
+    },
+    Numbers {
+        name: "brainpoolP384r1",
+        p: "8CB91E82A3386D280F5D6F7E50E641DF152F7109ED5456B412B1DA197FB71123ACD3A729901D1A71874700133107EC53",
+        a: "7BC382C63D8C150C3C72080ACE05AFA0C2BEA28E4FB22787139165EFBA91F90F8AA5814A503AD4EB04A8C7DD22CE2826",
+        b: "4A8C7DD22CE28268B39B55416F0447C2FB77DE107DCD2A62E880EA53EEB62D57CB4390295DBC9943AB78696FA504C11",
+        x: "1D1C64F068CF45FFA2A63A81B7C13F6B8847A3E77EF14FE3DB7FCAFE0CBD10E8E826E03436D646AAEF87B2E247D4AF1E",
+        y: "8ABE1D7520F9C2A45CB1EB8E95CFD55262B70B29FEEC5864E19C054FF99129280E4646217791811142820341263C5315",
+        n: "8CB91E82A3386D280F5D6F7E50E641DF152F7109ED5456B31F166E6CAC0425A7CF3AB6AF6B7FC3103B883202E9046565",
+    },
+    Numbers {
+        name: "brainpoolP384t1",
+        p: "8CB91E82A3386D280F5D6F7E50E641DF152F7109ED5456B412B1DA197FB71123ACD3A729901D1A71874700133107EC53",
+        a: "8CB91E82A3386D280F5D6F7E50E641DF152F7109ED5456B412B1DA197FB71123ACD3A729901D1A71874700133107EC50",
+        b: "7F519EADA7BDA81BD826DBA647910F8C4B9346ED8CCDC64E4B1ABD11756DCE1D2074AA263B88805CED70355A33B471EE",
+        x: "18DE98B02DB9A306F2AFCD7235F72A819B80AB12EBD653172476FECD462AABFFC4FF191B946A5F54D8D0AA2F418808CC",
+        y: "25AB056962D30651A114AFD2755AD336747F93475B7A1FCA3B88F2B6A208CCFE469408584DC2B2912675BF5B9E582928",
+        n: "8CB91E82A3386D280F5D6F7E50E641DF152F7109ED5456B31F166E6CAC0425A7CF3AB6AF6B7FC3103B883202E9046565",
+    },
+    Numbers {
+        name: "brainpoolP512r1",
+        p: "AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA703308717D4D9B009BC66842AECDA12AE6A380E62881FF2F2D82C68528AA6056583A48F3",
+        a: "7830A3318B603B89E2327145AC234CC594CBDD8D3DF91610A83441CAEA9863BC2DED5D5AA8253AA10A2EF1C98B9AC8B57F1117A72BF2C7B9E7C1AC4D77FC94CA",
+        b: "3DF91610A83441CAEA9863BC2DED5D5AA8253AA10A2EF1C98B9AC8B57F1117A72BF2C7B9E7C1AC4D77FC94CADC083E67984050B75EBAE5DD2809BD638016F723",
+        x: "81AEE4BDD82ED9645A21322E9C4C6A9385ED9F70B5D916C1B43B62EEF4D0098EFF3B1F78E2D0D48D50D1687B93B97D5F7C6D5047406A5E688B352209BCB9F822",
+        y: "7DDE385D566332ECC0EABFA9CF7822FDF209F70024A57B1AA000C55B881F8111B2DCDE494A5F485E5BCA4BD88A2763AED1CA2B2FA8F0540678CD1E0F3AD80892",
+        n: "AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA70330870553E5C414CA92619418661197FAC10471DB1D381085DDADDB58796829CA90069",
+    },
+    Numbers {
+        name: "brainpoolP512t1",
+        p: "AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA703308717D4D9B009BC66842AECDA12AE6A380E62881FF2F2D82C68528AA6056583A48F3",
+        a: "AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA703308717D4D9B009BC66842AECDA12AE6A380E62881FF2F2D82C68528AA6056583A48F0",
+        b: "7CBBBCF9441CFAB76E1890E46884EAE321F70C0BCB4981527897504BEC3E36A62BCDFA2304976540F6450085F2DAE145C22553B465763689180EA2571867423E",
+        x: "640ECE5C12788717B9C1BA06CBC2A6FEBA85842458C56DDE9DB1758D39C0313D82BA51735CDB3EA499AA77A7D6943A64F7A3F25FE26F06B51BAA2696FA9035DA",
+        y: "5B534BD595F5AF0FA2C892376C84ACE1BB4E3019B71634C01131159CAE03CEE9D9932184BEEF216BD71DF2DADF86A627306ECFF96DBB8BACE198B61E00F8B332",
+        n: "AADD9DB8DBE9C48B3FD4E6AE33C9FC07CB308DB3B3C9D20ED6639CCA70330870553E5C414CA92619418661197FAC10471DB1D381085DDADDB58796829CA90069",
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(hex: &str) -> Vec<u8> {
+        let even = format!("{}{hex}", if hex.len() % 2 == 1 { "0" } else { "" });
+        (0..even.len() / 2)
+            .map(|i| u8::from_str_radix(&even[2 * i..2 * i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn padded(hex: &str, size: usize) -> Vec<u8> {
+        let bytes = bytes(hex);
+        [vec![0; size - bytes.len()], bytes].concat()
+    }
+
+    #[test]
+    fn a_curve_is_known_by_all_of_its_numbers() {
+        use crate::knowledge::names::{curve_text, CurveText};
+        for curve in CURVES {
+            let size = bytes(curve.p).len();
+            let (x, y) = (padded(curve.x, size), padded(curve.y, size));
+            let odd = y[size - 1] & 1;
+            let (p, a, b) = (
+                padded(curve.p, size + 1),
+                padded(curve.a, size),
+                bytes(curve.b),
+            );
+            let n = bytes(curve.n);
+            let ask = |generator: &[u8], n: &[u8]| {
+                known(Written {
+                    p: &p,
+                    a: &a,
+                    b: &b,
+                    generator,
+                    n,
+                })
+            };
+            let whole = Some(Match::Whole(curve.name));
+            let other = Some(Match::OtherGenerator(curve.name));
+            let point = |form: u8, parts: &[&[u8]]| [vec![form], parts.concat()].concat();
+            assert_eq!(ask(&point(4, &[&x, &y]), &n), whole, "{}", curve.name);
+            assert_eq!(ask(&point(2 + odd, &[&x]), &n), whole);
+            assert_eq!(ask(&point(6 + odd, &[&x, &y]), &n), whole);
+            // Another generator, the other point of the same x, another
+            // order, no point at all.
+            assert_eq!(ask(&point(4, &[&y, &x]), &n), other);
+            assert_eq!(ask(&point(3 - odd, &[&x]), &n), other);
+            assert_eq!(ask(&point(4, &[&x, &y]), &bytes(curve.p)), other);
+            for odd_point in [&[][..], &[0], &[4], &[4, 1, 2, 3], &[9, 9, 9]] {
+                assert_eq!(ask(odd_point, &n), other);
+            }
+            // Another equation is no curve of the table.
+            let strange = known(Written {
+                p: &p,
+                a: &a,
+                b: &a,
+                generator: &x,
+                n: &n,
+            });
+            assert_eq!(strange, None);
+            // The name is one that the tool knows.
+            assert!(!matches!(
+                curve_text(curve.name),
+                Some(CurveText::Unread) | None
+            ));
+        }
+        assert_eq!(CURVES.len(), 22);
+        let nothing = Written {
+            p: &[],
+            a: &[],
+            b: &[],
+            generator: &[],
+            n: &[],
+        };
+        assert_eq!(known(nothing), None);
+    }
+}

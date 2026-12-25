@@ -1,0 +1,16 @@
+"ID",Algorithm,Text Name,V6 Signature Salt Size,Reference
+0,Reserved,,,[RFC 9580]
+1,MD5 [RFC 1321],"""MD5""",N/A,[RFC 9580]
+2,SHA-1 [FIPS180],"""SHA1""",N/A,[RFC 9580]
+3,RIPEMD-160 [RIPEMD-160],"""RIPEMD160""",N/A,[RFC 9580]
+4-7,Reserved,,,[RFC 9580]
+8,SHA2-256 [FIPS180],"""SHA256""",16,[RFC 9580]
+9,SHA2-384 [FIPS180],"""SHA384""",24,[RFC 9580]
+10,SHA2-512 [FIPS180],"""SHA512""",32,[RFC 9580]
+11,SHA2-224 [FIPS180],"""SHA224""",16,[RFC 9580]
+12,SHA3-256 [FIPS202],"""SHA3-256""",16,[RFC 9580]
+13,Reserved,,,[RFC 9580]
+14,SHA3-512 [FIPS202],"""SHA3-512""",32,[RFC 9580]
+15-99,Unassigned,,,
+100-110,Private or Experimental Use,,,[RFC 9580]
+111-255,Unassigned,,,

@@ -1,0 +1,23 @@
+         TITLE 'CALL CSNBDEC,(RC,RS) IN A TITLE'
+CARD     CSECT
+* CALL CSNBDEC,(RC,RS) in a comment
+         STM   14,12,12(13)        save the registers
+         LA    0,L'SYERULES        the length, not a text
+         CALL  CSNBENC,(RC,RS,EXL,EXD,KEYID,LEN,TEXT,IV,ONE,ENCRULES,  X expect: Unknown (DES or 3DES in CBC mode by the length of the key)
+               PAD,CV,OUT),VL
+         MVC   HASHRULE(8),=CL8'SHA-1'
+         CALL  CSNBOWH,(RC,RS,EXL,EXD,COUNT,HASHRULE,LEN,TEXT,CHL,     X expect: SHA-1
+               CHAIN,HL,HASH),VL
+         LINK  EP=CSNBSYE,PARAM=(RC,RS,EXL,EXD,COUNT,SYERULES,KL,KEY), X expect: AES-CBC
+               VL=1
+         CALL  CSNBOWH,(RC,RS,EXL,EXD,COUNT,(5),LEN,TEXT),VL             expect: Unknown (chosen at run time)
+         L     15,=V(CSNBSAE)                                            expect: AES
+         BALR  14,15
+         LM    14,12,12(13)
+         BR    14
+ENCRULES DC    CL8'CBC'
+HASHRULE DS    CL8
+SYERULES DC    CL8'AES',CL8'CBC'
+NOTE     DC    C'IT''S CALL CSNBDEC,(RC,RS)'
+         LTORG
+         END   CARD

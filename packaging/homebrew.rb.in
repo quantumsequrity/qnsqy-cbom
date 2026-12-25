@@ -1,0 +1,33 @@
+# Formula for Homebrew on Linux. scripts/build-release.sh fills in the words
+# between two signs % from the release that it built.
+class QnsqyCbom < Formula
+  desc "Lists the cryptography in files as a CBOM, offline"
+  homepage "%HOMEPAGE%"
+  version "%VERSION%"
+  license "Apache-2.0"
+
+  depends_on :linux
+
+  on_intel do
+    url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-x86_64.tar.gz"
+    sha256 "%SHA256_LINUX_X86_64%"
+  end
+
+  on_arm do
+    url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-aarch64.tar.gz"
+    sha256 "%SHA256_LINUX_AARCH64%"
+  end
+
+  def install
+    bin.install "qnsqy-cbom"
+    man1.install "qnsqy-cbom.1"
+    bash_completion.install "completions/qnsqy-cbom.bash" => "qnsqy-cbom"
+    zsh_completion.install "completions/_qnsqy-cbom"
+    fish_completion.install "completions/qnsqy-cbom.fish"
+    doc.install "README.md", "NOTICE", "THIRD-PARTY-LICENSES.txt", "docs"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/qnsqy-cbom --version")
+  end
+end

@@ -1,0 +1,60 @@
+# An action for GitHub that scans a repository and writes its CBOM. How to use
+# it: docs/PIPELINES.md. It downloads the one archive that you name, compares
+# it with the sum that you state, and runs nothing else.
+name: qnsqy-cbom
+description: Lists the cryptography in a repository as a CBOM (CycloneDX), offline, with findings as SARIF
+branding:
+  icon: list
+  color: blue
+inputs:
+  archive:
+    description: The address (https) of the archive for Linux of one fixed version, or its path
+    required: true
+  sha256:
+    description: The SHA-256 of that archive, from the signed list SHA256SUMS of the release
+    required: true
+  paths:
+    description: What to scan, one path in each line
+    default: .
+  output:
+    description: The CBOM that is written
+    default: cbom.cdx.json
+  sarif:
+    description: The findings as SARIF, for the page "Code scanning"
+    default: cbom.sarif
+  baseline:
+    description: An earlier CBOM to compare with. Only new findings count then
+    default: ''
+  fail-on:
+    description: End with an error when a finding is at or above this severity (critical, high, medium, low, info)
+    default: ''
+  policy:
+    description: Judge by a policy, cnsa-2.0, cnsa-1.0 (the older list) or a file
+    default: ''
+  strict:
+    description: End with an error when the scan left something out (true or false)
+    default: 'false'
+outputs:
+  cbom:
+    description: The CBOM
+    value: ${{ inputs.output }}
+  sarif:
+    description: The findings as SARIF
+    value: ${{ inputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Every input goes through a variable, so that none of it is taken for
+      # a part of the script.
+      env:
+        CBOM_ARCHIVE: ${{ inputs.archive }}
+        CBOM_SHA256: ${{ inputs.sha256 }}
+        CBOM_PATHS: ${{ inputs.paths }}
+        CBOM_OUTPUT: ${{ inputs.output }}
+        CBOM_SARIF: ${{ inputs.sarif }}
+        CBOM_BASELINE: ${{ inputs.baseline }}
+        CBOM_FAIL_ON: ${{ inputs.fail-on }}
+        CBOM_POLICY: ${{ inputs.policy }}
+        CBOM_STRICT: ${{ inputs.strict == 'true' && '1' || '0' }}
+      run: '"$GITHUB_ACTION_PATH/scripts/pipeline.sh"'

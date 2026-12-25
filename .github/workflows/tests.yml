@@ -1,0 +1,152 @@
+# The automatic tests.
+#
+# In a private copy of the repository none of this runs by itself: every job
+# asks for a public repository first. All of it can be started by hand
+# (Actions, tests, Run workflow).
+#
+# Every job goes on to its end when something fails, so that one run shows all
+# that is wrong: the systems do not stop each other (fail-fast), a failing test
+# program does not stop the next one (--no-fail-fast), and a failing check does
+# not stop the one after it (if: !cancelled()).
+#
+# The one action used is pinned by its commit, not by its version name. To move
+# it: read the commit of the new version on github.com/actions/checkout/tags.
+name: tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  systems:
+    name: tests on ${{ matrix.system }}
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: cargo test --locked --no-fail-fast
+      # Clippy has one fixed version: a new Rust comes every six weeks, and its new
+      # checks would refuse code that has not changed. To move it: write the new
+      # version in both lines, and repair what it finds.
+      - run: rustup toolchain install 1.101.0 --profile minimal --component clippy
+        if: ${{ !cancelled() }}
+      - run: cargo +1.101.0 clippy --locked --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - name: the completion for PowerShell
+        if: runner.os == 'Windows' && !cancelled()
+        shell: pwsh
+        run: |
+          . ./packaging/completions/qnsqy-cbom.ps1
+          foreach ($pair in @('qnsqy-cbom sc', 'scan'), @('qnsqy-cbom scan --fail-on h', 'high')) {
+            $found = (TabExpansion2 $pair[0] $pair[0].Length).CompletionMatches[0].CompletionText
+            if ($found -ne $pair[1]) { throw "$($pair[0]) gave $found" }
+          }
+
+  linux-32-bit:
+    name: tests on 32-bit Linux, static
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      # The tests run in the form that is shipped, but for its last step, which
+      # joins all parts: the form for tests is several times slower on 32 bits, and
+      # some tests measure time.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target i686-unknown-linux-musl
+      - run: rustup default stable
+      # One test at a time: all threads of a static program take turns for memory,
+      # so a test that measures time would measure the others too. The limits are
+      # the same as on the other systems.
+      - run: cargo test --release --locked --no-fail-fast --target i686-unknown-linux-musl -- --test-threads=1
+
+  oldest-rust:
+    name: the oldest Rust that Cargo.toml states
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version is read from Cargo.toml, so the statement there is what is tested.
+      - run: |
+          oldest="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          test -n "$oldest"
+          rustup toolchain install "$oldest" --profile minimal
+          rustup default "$oldest"
+          rustc --version | grep -F "rustc $oldest"
+      - run: cargo test --locked --no-fail-fast
+
+  libraries:
+    name: libraries, security notices and licences
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: cargo install --locked --version 0.19.0 cargo-deny
+      - run: cargo deny check
+      - run: cargo fetch --locked
+        if: ${{ !cancelled() }}
+      - run: python3 scripts/gen-licenses.py --check
+        if: ${{ !cancelled() }}
+
+  real-files:
+    name: files made by real tools, new and old
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What is missing is skipped by the scripts, and they say so.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            age cpio cryptsetup-bin default-jdk-headless ghostscript gnupg jq \
+            libnss3-tools opensc openssh-client openssl p7zip-full xxd zip
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: cargo build --locked
+      - run: scripts/interop-check.sh target/debug/qnsqy-cbom
+        if: ${{ !cancelled() }}
+      - run: scripts/legacy-check.sh target/debug/qnsqy-cbom
+        if: ${{ !cancelled() }}
+      # What the pages, the manual page and the completions say is what comes out.
+      - run: python3 scripts/check-pages.py target/debug/qnsqy-cbom
+        if: ${{ !cancelled() }}
+      - run: python3 scripts/gen-cli-pages.py --check target/debug/qnsqy-cbom
+        if: ${{ !cancelled() }}
+      - run: scripts/pipeline-check.sh target/debug/qnsqy-cbom
+        if: ${{ !cancelled() }}

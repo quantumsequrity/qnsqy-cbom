@@ -1,0 +1,10 @@
+MAC Algorithm Name,Reference,Note
+hmac-sha1,[RFC 4253],Section 6.4
+hmac-sha1-96,[RFC 4253],Section 6.4
+hmac-md5,[RFC 4253],Section 6.4
+hmac-md5-96,[RFC 4253],Section 6.4
+none,[RFC 4253],Section 6.4
+AEAD_AES_128_GCM,[RFC 5647],Section 6.1
+AEAD_AES_256_GCM,[RFC 5647],Section 6.2
+hmac-sha2-256,[RFC 6668],Section 2
+hmac-sha2-512,[RFC 6668],Section 2

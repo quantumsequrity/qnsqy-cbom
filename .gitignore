@@ -1,0 +1,17 @@
+# Build output.
+/target/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+
+# Editor files.
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
+
+# Outputs of local runs.
+*.cbom.json
+/out/
+__pycache__/

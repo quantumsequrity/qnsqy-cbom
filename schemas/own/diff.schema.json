@@ -1,0 +1,215 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The result of `qnsqy-cbom diff --format json`",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "tool",
+    "assets",
+    "findings"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "What this document is",
+      "const": "qnsqy-cbom-diff"
+    },
+    "formatVersion": {
+      "type": "integer",
+      "description": "Goes up when a field is taken away or changes its meaning",
+      "minimum": 0,
+      "const": 1
+    },
+    "tool": {
+      "type": "object",
+      "description": "The program that wrote it",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "`qnsqy-cbom`"
+        },
+        "version": {
+          "type": "string",
+          "description": "Its version"
+        }
+      }
+    },
+    "optionsDiffer": {
+      "type": "array",
+      "description": "What only one of the two scans looked at because of its options, in words. What is new or gone can come from that",
+      "items": {
+        "type": "string"
+      }
+    },
+    "assets": {
+      "type": "object",
+      "description": "The assets",
+      "required": [
+        "new",
+        "gone",
+        "changed",
+        "unchanged"
+      ],
+      "properties": {
+        "new": {
+          "type": "array",
+          "description": "Only in the newer CBOM",
+          "items": {
+            "$ref": "#/definitions/asset"
+          }
+        },
+        "gone": {
+          "type": "array",
+          "description": "Only in the older CBOM",
+          "items": {
+            "$ref": "#/definitions/asset"
+          }
+        },
+        "changed": {
+          "type": "array",
+          "description": "In both, and different",
+          "items": {
+            "$ref": "#/definitions/change"
+          }
+        },
+        "unchanged": {
+          "type": "integer",
+          "description": "How many are the same in both",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "object",
+      "description": "The findings",
+      "required": [
+        "new",
+        "gone",
+        "stillThere"
+      ],
+      "properties": {
+        "new": {
+          "type": "array",
+          "description": "Only in the newer CBOM",
+          "items": {
+            "$ref": "#/definitions/finding"
+          }
+        },
+        "gone": {
+          "type": "array",
+          "description": "Only in the older CBOM",
+          "items": {
+            "$ref": "#/definitions/finding"
+          }
+        },
+        "stillThere": {
+          "type": "integer",
+          "description": "How many are in both",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "definitions": {
+    "asset": {
+      "type": "object",
+      "description": "An asset",
+      "required": [
+        "ref",
+        "name",
+        "kind",
+        "places"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "description": "Its identifier in the CBOM (`bom-ref`)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name"
+        },
+        "kind": {
+          "type": "string",
+          "description": "The `assetType` of CycloneDX, or the type of the component, such as `library`"
+        },
+        "places": {
+          "type": "array",
+          "description": "Where it was found, as `path` or `path:line`",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "description": "A change",
+      "required": [
+        "asset",
+        "what"
+      ],
+      "properties": {
+        "asset": {
+          "description": "The asset, as it is in the newer CBOM",
+          "allOf": [
+            {
+              "$ref": "#/definitions/asset"
+            }
+          ]
+        },
+        "what": {
+          "type": "array",
+          "description": "What is different, one phrase for each",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "description": "A finding",
+      "required": [
+        "rule",
+        "severity",
+        "message",
+        "asset"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The rule"
+        },
+        "severity": {
+          "type": "string",
+          "description": "How severe it is",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "description": "The sentence of the finding"
+        },
+        "asset": {
+          "description": "The asset that it is about",
+          "allOf": [
+            {
+              "$ref": "#/definitions/asset"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+# An image that holds one program and nothing else.
+#
+#   podman build -t qnsqy-cbom .
+#   podman run --rm --network none --read-only --security-opt label=disable \
+#     -v /srv/app:/scan:ro qnsqy-cbom scan /scan
+#
+# Run the first line in the folder of the unpacked archive for Linux. The
+# program needs no other file, runs as an ordinary user, and needs neither a
+# network nor a place to write: a result comes out on the standard output, or
+# into a folder that you give it with a second -v.
+#
+# What the user 65532 may not read is named in the result as not read. To read
+# all that you may read yourself, add: --user "$(id -u):$(id -g)" --userns keep-id
+FROM scratch
+COPY qnsqy-cbom /qnsqy-cbom
+USER 65532:65532
+ENTRYPOINT ["/qnsqy-cbom"]
+CMD ["--help"]

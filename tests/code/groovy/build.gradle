@@ -1,0 +1,19 @@
+// MessageDigest.getInstance("SHA-1")
+import java.security.MessageDigest
+
+def checksum(File file) {
+    def digest = MessageDigest.getInstance('MD5') // expect: MD5
+    file.eachByte(4096) { buffer, n -> digest.update(buffer, 0, n) }
+    return digest.digest().encodeHex()
+}
+
+task describe {
+    description = 'Prints the MD5 of each file'
+    doLast {
+        println checksum(file('a.jar'))
+    }
+}
+
+def cipher(String name) {
+    return javax.crypto.Cipher.getInstance(name) // expect: Unknown (chosen at run time)
+}

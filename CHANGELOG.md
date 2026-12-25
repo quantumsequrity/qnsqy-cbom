@@ -1,0 +1,54 @@
+# Changes
+
+## 0.1.0 (not released)
+
+The first version. qnsqy-cbom finds the cryptography in files, folders, archives and images. It says what is classical, what is post-quantum and what is weak today, and it makes a plan for the migration. It is one program for Linux, on 64-bit and 32-bit Intel or AMD and on 64-bit ARM. [docs/FEATURES.md](docs/FEATURES.md) describes each part, and [docs/GUIDE.md](docs/GUIDE.md) shows how to use it.
+
+### What it reads
+
+* **Keys and certificates,** in the forms of today and in old ones: X.509, PKCS #8 and PKCS #12, Java keystores, OpenSSH and SSH version 1, OpenPGP and GnuPG, JSON Web Keys, COSE, DNSSEC and Secure Boot, and saved lists of key services, tokens and TPMs.
+* **Encrypted data and stored passwords,** without their password: CMS and S/MIME, OpenPGP, age, KeePass, LUKS, BitLocker, ZIP, 7z, PDF and Office files, and the schemes of password hashes, counted.
+* **Settings** of servers, clients, firewalls, routers, databases, mail and name servers, VPN, Wi-Fi, SNMP, Kerberos, Windows and the clouds, with the place of each algorithm. Where two lines give the same setting, the tool goes by the manual of the product.
+* **Program code** in 37 languages, by the calls that name an algorithm, with the mode, the padding, the size of the key and the curve where the call gives them, and settings for TLS that a program makes. `--functions` adds the functions of your own library.
+* **Compiled programs** of Linux, Unix, Windows, macOS, iOS and Android, and compiled Java, without running them. `--deep` also searches binary files for certificates, keys and the fixed tables of algorithms.
+* **Package files and lock files,** and the lists of installed packages, for the cryptographic libraries that they name.
+* **Networks:** recordings (pcap, pcapng), results of nmap, testssl.sh, sslscan, SSLyze and ssh-audit, and logs of Zeek and Suricata.
+* **A running Linux system** (`scan --running`): the libraries of cryptography that programs have loaded, and the algorithms that the kernel and the processor offer.
+* **Archives, packages, container images and disk images,** three levels deep, without mounting them.
+
+### What it says
+
+* What is broken or weak today, what can be recorded now and decrypted later, and which signatures have a date for their transition: the dates of NIST IR 8547, and beside them those of Executive Order 14412 for US federal agencies.
+* For each finding the severity, the place, the reason, the document behind it, and what to do, for example to move to ML-KEM, ML-DSA or SLH-DSA.
+* Which post-quantum algorithms and hybrids are there already.
+* What belongs together: encrypted data and the key that opens it, a certificate and that of its issuer, a setting and the files that it names.
+* Whether each algorithm is on a list of allowed ones (`--policy`). CNSA 2.0 and the older CNSA 1.0 are built in, and a policy of your own is a JSON file.
+* What was left out, such as files that could not be read and archives that stayed closed. With `--strict` the scan then ends with exit code 3.
+
+### What it writes
+
+* CycloneDX 1.7 and 1.6, SPDX 2.3 and 3.0.1, SARIF 2.1.0, JSON Lines, CSV, Markdown, HTML and text. CycloneDX, SPDX and SARIF are checked against their official schemas before they are written.
+* The same files, scanned with the same options and the same `--timestamp`, give the same bytes.
+
+### The commands
+
+* `scan` makes the list, `plan` the migration plan: what to change first, how, what to move to, and what has to be changed with it.
+* `diff` compares two scans. With `--baseline` and `--fail-on` a pipeline stops when something new is weak.
+* `assess` judges a CBOM of another tool by the same rules.
+* `merge` puts software and cryptography into one file, or several CBOMs into one, and `validate` checks a document against its official schema.
+* `mcp` lets an AI agent on the same device use the tool, within the folders that you name.
+* `rules` lists what the tool reads and by which rules it judges, `doctor` what it can do on your system.
+
+### How it works
+
+* It works fully offline and opens no network connection. It needs no account, no server, no database and no other file.
+* It changes nothing in the files that it reads, runs nothing of them, and reads within fixed limits.
+* It is built so that private keys, passwords, tokens and password hashes stay out of its results.
+* On Linux the kernel restricts the process before the first file is scanned (Landlock). `doctor` shows what is in force.
+
+### What comes with it
+
+* An archive for each system, packages for Debian and for RPM, a `Containerfile`, a formula for Homebrew on Linux, a manual page, and completions for the shells.
+* An action for GitHub, a template for GitLab, and a script for any other pipeline.
+* The list of the parts of each program (SBOM), and builds that can be repeated byte for byte.
+* The source under the Apache License 2.0. Rust 1.88 or newer builds it.

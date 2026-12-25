@@ -1,0 +1,22 @@
+"ID",Algorithm,Reference
+0,Plaintext or unencrypted data,[RFC 9580]
+1,IDEA [IDEA],[RFC 9580]
+2,"TripleDES (or DES-EDE) [SP800-67] with 168-bit
+key derived from 192",[RFC 9580]
+3,CAST5 with 128-bit key [RFC 2144],[RFC 9580]
+4,"Blowfish with 128-bit key, 16 rounds [BLOWFISH]",[RFC 9580]
+5,Reserved,[RFC 9580]
+6,Reserved,[RFC 9580]
+7,AES with 128-bit key [AES],[RFC 9580]
+8,AES with 192-bit key,[RFC 9580]
+9,AES with 256-bit key,[RFC 9580]
+10,Twofish with 256-bit key [TWOFISH],[RFC 9580]
+11,Camellia with 128-bit key [RFC 3713],[RFC 9580]
+12,Camellia with 192-bit key,[RFC 9580]
+13,Camellia with 256-bit key,[RFC 9580]
+14-99,Unassigned,
+100-110,Private or Experimental Use,[RFC 9580]
+111-252,Unassigned,
+253-255,"Reserved to avoid collision with Secret Key Encryption 
+(see the [OpenPGP Secret Key Encryption (S2K Usage Octet)] registry 
+and [RFC 9580, Section 5.5.3])",[RFC 9580]

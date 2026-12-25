@@ -1,0 +1,129 @@
+# What each of the 118 old things of the benchmark holds, for scripts/benchmark.py.
+#
+# Two columns, divided by a tab: the number, and the names that a list of its
+# cryptography has to have, divided by ", ". They follow from the file itself:
+# a word, an identifier or a number in it, or what the definition of its format
+# or its program says about that word. "SSLProtocol all" of Apache holds TLS
+# 1.0 in every version, and group 1 of IKE is Diffie-Hellman with 768 bits.
+# "anything" stands for a file that says no more than what kind of file it is.
+#
+# The titles are in scripts/legacy-expected.tsv. The names say nothing about
+# how a tool judges what it finds. How they are looked for is in benchmark.py.
+A01	RSA-512
+A02	DSA-1024
+A03	DH-1024
+A04	secp160r1, P-192, sect163k1
+A05	RSA, DES
+A06	RSA, 3DES
+A07	MD5, DES
+A08	RC2, 3DES, SHA-1
+A09	RSA-1024, SHA-1
+A10	DSA-1024, 3DES, MD5
+A11	RSA-1024, 3DES
+A12	RSA-1024
+A13	DSA-1024
+A14	RSA-1024
+A15	RSA, 3DES
+A16	DSA-1024, ElGamal-1024
+A17	RSA-1024
+A18	3DES
+A19	CAST5
+A20	RSA-1024
+A21	RSA-1024, MD5
+A22	RSA-1024, SHA-1
+A23	RSA-1024, MD5
+A24	anything
+A25	anything
+A26	RSA-1024, DSA-1024, MD5, SHA-1
+A27	RSA-1024, MD2
+A28	RSA, RC2
+A29	RSA, DES
+A30	anything
+A31	TLS 1.0, RC4
+A32	SSL 3.0, TLS 1.0, RC4, 3DES, MD5
+A33	SSL 2.0, TLS 1.0, RC4
+A34	RSA, DES
+A35	SSL 3.0, DES, RC4, 3DES, MD5
+A36	RC4, 3DES, DH-1024
+A37	SSL 2.0, SSL 3.0, TLS 1.0, 3DES
+A38	SSL 3.0, RC4, 3DES, MD5
+A39	Blowfish, MD5, 3DES
+A40	SSH 1, 3DES, RC4, Blowfish, CAST5, MD5, SHA-1, DSA, DH-1024
+A41	3DES, DES, MD5, DH-768
+A42	DES, 3DES, MD5, DH-768
+A43	DES, RC4
+A44	DES
+A45	RSA, DSA, MD5, SHA-1
+A46	MD5
+A47	WEP, TKIP
+A48	TKIP
+A49	MD5, DES
+A50	MD5
+A51	SMB 1, LM
+A52	LM, NT
+A53	SSH 1, DES, MD5, DH-768
+A54	DES, MD5, DH-768
+A55	DES, MD5
+A56	DES, MD5
+A57	RC4, DES, MD4
+A58	DES, Blowfish, RIPEMD-160
+A59	RSA-512, MD5
+A60	TLS 1.0, 3DES, MD5
+A61	RSA-1024, SHA-1, 3DES, RC4, MD5
+A62	RSA-1024, SHA-1
+A63	3DES, RC4, MD5
+A64	3DES, RC4, MD5
+A65	ZipCrypto
+A66	RC4
+A67	AES
+A68	anything
+A69	RSA-512
+A70	RSA-512
+A71	DES, MD5, RSA-512
+A72	DES, MD5, RSA-512, SSL 3.0
+A73	DES, MD5, RSA-512, SSL 3.0
+A74	DES, MD5
+A75	AES, DES, MD5
+A76	DES, MD5
+A77	RC4, MD5
+A78	RSA-512
+B01	TLS 1.0, TLS 1.1, 3DES
+B02	TLS 1.0, TLS 1.1, 3DES
+B03	TLS 1.0, TLS 1.1, 3DES
+B04	TLS 1.0, TLS 1.1, 3DES
+B05	TLS 1.0, TLS 1.1
+B06	3DES
+B07	TLS 1.0, TLS 1.1, 3DES
+B08	TLS 1.0
+B09	TLS 1.0, RC4, MD5
+B10	RSA-1024, SHA-1, MD5
+B11	SSL 3.0, RC4, 3DES
+B12	SSL 3.0, TLS 1.0, TLS 1.1, RC4, 3DES
+B13	SSL 3.0, TLS 1.0, RC4, 3DES
+B14	TLS 1.0, RC4, 3DES
+B15	TLS 1.0, RC4, 3DES, MD5
+B16	SSL 3.0, 3DES
+B17	TLS 1.0, TLS 1.1, RC4
+B18	TLS 1.0, RC4
+B19	SSL 3.0, RC4, 3DES, MD5
+B20	TLS 1.0, RC4, MD5
+B21	TLS 1.0, TLS 1.1, 3DES, SHA-1
+B22	3DES, CAST5, SHA-1, MD5
+B23	RSA-2048
+B24	TLS 1.0, TLS 1.1, 3DES
+B25	TLS 1.0, RSA-1024
+B26	DES, 3DES, MD5, SHA-1, DH-1024
+B27	RC4, 3DES
+B28	3DES, MD5, DH-1024
+B29	DES, 3DES, MD5, DH-768, DH-1024
+B30	3DES, MD5, DH-1024
+B31	3DES, SHA-1, RC4, MD5
+B32	RC5
+B33	RSA-1024, MD5
+B34	MD5
+B35	DES, MD5
+B36	3DES
+B37	SSL 3.0, 3DES, RC4
+B38	TLS 1.0, 3DES
+B39	TLS 1.0
+B40	TLS 1.0, TLS 1.1, RC4, MD5

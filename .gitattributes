@@ -1,0 +1,3 @@
+# No conversion of line ends on any system: the schema and registry files are
+# compared byte for byte with what their publishers gave out.
+* -text

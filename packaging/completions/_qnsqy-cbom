@@ -1,0 +1,174 @@
+#compdef qnsqy-cbom
+# Completion of qnsqy-cbom for zsh.
+# Made by scripts/gen-cli-pages.py from the help of the program.
+_qnsqy-cbom_scan_outputs() {
+  if [[ $PREFIX == *=* ]]; then
+    compset -P '*='
+    _files
+  else
+    compadd -S '' -- text= cyclonedx= cyclonedx-1.6= spdx= spdx-3.0.1= sarif= markdown= csv= html= jsonl=
+  fi
+}
+_qnsqy-cbom_scan_policy() {
+  _alternative 'names:name:(cnsa-2.0 cnsa-1.0)' 'files:file:_files'
+}
+_qnsqy-cbom_assess_outputs() {
+  if [[ $PREFIX == *=* ]]; then
+    compset -P '*='
+    _files
+  else
+    compadd -S '' -- text= cyclonedx= spdx= spdx-3.0.1= sarif= markdown= csv= html= jsonl=
+  fi
+}
+_qnsqy-cbom_assess_policy() {
+  _alternative 'names:name:(cnsa-2.0 cnsa-1.0)' 'files:file:_files'
+}
+_qnsqy-cbom_plan_policy() {
+  _alternative 'names:name:(cnsa-2.0 cnsa-1.0)' 'files:file:_files'
+}
+_qnsqy-cbom() {
+  local context state state_descr line
+  typeset -A opt_args
+  _arguments -C \
+    '(- *)'{-h,--help}'[Print help]' \
+    '(- *)'{-V,--version}'[Print version]' \
+    '1: :->command' \
+    '*:: :->arguments' && return
+  case "$state" in
+    command)
+      local -a commands
+      commands=(
+        'scan:Scan files and folders and report the cryptographic assets found'
+        'assess:Judge a CBOM that exists, of this tool or of another, by the rules and policies of a scan'
+        'merge:Add the cryptographic assets of a CBOM to an SBOM that exists'
+        'diff:Compare two CBOMs\: what is new, what is gone, what changed'
+        'plan:Turn a CBOM into a plan'
+        'validate:Check a CBOM or SBOM against its official schema, offline'
+        'rules:List what the tool reads and the rules it applies'
+        'doctor:Show what this build can do on this system'
+        'mcp:Let an assistant on this computer use the tool'
+        'help:Print the help of a command'
+      )
+      _describe -t commands command commands ;;
+    arguments)
+      case "${words[1]}" in
+        scan)
+          _arguments \
+            '(--running)'--running'[Also inventory loaded libraries and kernel and CPU capabilities on Linux]' \
+            '(-o --output)'{-o,--output}'[Write the result to this file]:FILE:_files' \
+            '(-f --format)'{-f,--format}'[The format of the result]:FORMAT:(text cyclonedx cyclonedx-1.6 spdx spdx-3.0.1 sarif markdown csv html jsonl)' \
+            '*'--write'[Write one more output, as FORMAT=FILE; may be given several times]:FORMAT=FILE:_qnsqy-cbom_scan_outputs' \
+            '(--sbom)'--sbom'[Add the result to this SBOM (CycloneDX 1.4 to 1.7, or SPDX 2.2 or 2.3, in JSON) and write the ...]:FILE:_files' \
+            '(--drop-signature)'--drop-signature'[With --sbom\: remove the signature of a signed SBOM instead of refusing to add to it]' \
+            '(--baseline)'--baseline'[Compare with this earlier CBOM and report what is new]:FILE:_files' \
+            '(--force)'--force'[Replace output files that exist]' \
+            '(--no-recursive)'--no-recursive'[Do not enter sub-folders]' \
+            '(--one-file-system)'--one-file-system'[Stay on the file system of each path given]' \
+            '*'--ignore'[Leave out paths that match this pattern]:PATTERN: ' \
+            '(--no-ignore-file)'--no-ignore-file'[Do not read the file .cbomignore of a scanned folder]' \
+            '(--no-archives)'--no-archives'[Do not look inside archives]' \
+            '(--deep)'--deep'[Also search binary files]' \
+            '(--no-programs)'--no-programs'[Do not read compiled programs for the libraries and the functions they can call]' \
+            '(--no-code)'--no-code'[Do not read program code for the calls of cryptographic functions]' \
+            '(--functions)'--functions'[Add exact function-to-algorithm mappings for source and compiled programs]:FILE.json:_files' \
+            '*'--policy'[Judge the result by a policy]:NAME|FILE:_qnsqy-cbom_scan_policy' \
+            '(--fail-on)'--fail-on'[Exit with 1 when a finding is at or above this severity]:SEVERITY:(critical high medium low info)' \
+            '(--strict)'--strict'[Exit with 3 when the scan is incomplete]' \
+            '(--vulnerabilities)'--vulnerabilities'[Also write the findings as CycloneDX "vulnerabilities" entries]' \
+            '(--timestamp)'--timestamp'[The time of the scan, RFC 3339]:TIME: ' \
+            '(--serial)'--serial'[The serial number of the CBOM (urn\:uuid\:...)]:URN: ' \
+            '(--max-files)'--max-files'[Examine at most this many files of the disk]:N: ' \
+            '(--max-file-size)'--max-file-size'[Read files up to this size whole, in bytes]:BYTES: ' \
+            '(--max-seconds)'--max-seconds'[The most seconds that the scan may take]:SECONDS: ' \
+            '(--target-name)'--target-name'[The name of what is scanned, for the document]:NAME: ' \
+            '(--target-version)'--target-version'[The version of what is scanned, for the document]:VERSION: ' \
+            '(--target-producer)'--target-producer'[The organisation that makes what is scanned, for the document, as "Name" or "Name <mail address>"]:NAME: ' \
+            '*'--author'[A person who made the document, as "Name" or "Name <mail address>"; may be given several times]:NAME: ' \
+            '(--author-organization)'--author-organization'[The organisation that made the document, as "Name" or "Name <mail address>"]:NAME: ' \
+            '(--key-names)'--key-names'[Write the names of keys in saved lists of key services]' \
+            '(--no-repository)'--no-repository'[Do not read the address, the branch and the commit of a git repository that lies at the top of a ...]' \
+            '(--sandbox)'--sandbox'[Restrict the process before the first file is read, where the system can]:MODE:(auto require off)' \
+            '(-q --quiet)'{-q,--quiet}'[Print nothing but the result and errors]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        assess)
+          _arguments \
+            '(-o --output)'{-o,--output}'[Write the result to this file]:FILE:_files' \
+            '(-f --format)'{-f,--format}'[The format of the result]:FORMAT:(text cyclonedx spdx spdx-3.0.1 sarif markdown csv html jsonl)' \
+            '*'--write'[Write one more output, as FORMAT=FILE; may be given several times]:FORMAT=FILE:_qnsqy-cbom_assess_outputs' \
+            '(--force)'--force'[Replace output files that exist]' \
+            '*'--policy'[Judge the assets by a policy too]:NAME|FILE:_qnsqy-cbom_assess_policy' \
+            '(--fail-on)'--fail-on'[Exit with 1 when a finding is at or above this severity]:SEVERITY:(critical high medium low info)' \
+            '(--timestamp)'--timestamp'[The time of the assessment, RFC 3339]:TIME: ' \
+            '(--sandbox)'--sandbox'[Restrict the process before the document is read, as scan does]:MODE:(auto require off)' \
+            '(-q --quiet)'{-q,--quiet}'[Print nothing but the result and errors]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        merge)
+          _arguments \
+            '(--join)'--join'[Join CBOMs into one, in place of adding to an SBOM]' \
+            '(-o --output)'{-o,--output}'[Write the merged SBOM, or with --link the CBOM, to this file]:FILE:_files' \
+            '(--force)'--force'[Replace the output file when it exists]' \
+            '(--drop-signature)'--drop-signature'[Remove the signature of a signed SBOM instead of refusing to add to it]' \
+            '(--link)'--link'[Leave the SBOM as it is, with its signature, and write the CBOM with a link to it]' \
+            '(--timestamp)'--timestamp'[The time of the merge, RFC 3339]:TIME: ' \
+            '(-q --quiet)'{-q,--quiet}'[Print nothing but the result and errors]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        diff)
+          _arguments \
+            '(-f --format)'{-f,--format}'[The format of the result]:FORMAT:(text json)' \
+            '(-o --output)'{-o,--output}'[Write the result to this file]:FILE:_files' \
+            '(--force)'--force'[Replace the output file when it exists]' \
+            '(--fail-on)'--fail-on'[Exit with 1 when a new finding is at or above this severity]:SEVERITY:(critical high medium low info)' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        plan)
+          _arguments \
+            '(--data-years)'--data-years'[How many years data has to stay secret]:YEARS: ' \
+            '(--migration-years)'--migration-years'[How many years the migration takes]:YEARS: ' \
+            '(--horizon)'--horizon'[The year from which a quantum computer is to be reckoned with in that scenario]:YEAR: ' \
+            '(-f --format)'{-f,--format}'[The format of the result]:FORMAT:(text json csv markdown html)' \
+            '(-o --output)'{-o,--output}'[Write the result to this file]:FILE:_files' \
+            '(--force)'--force'[Replace the output file when it exists]' \
+            '*'--policy'[Plan by a policy too\: a built-in name]:NAME|FILE:_qnsqy-cbom_plan_policy' \
+            '(--timestamp)'--timestamp'[The time of the plan, RFC 3339]:TIME: ' \
+            '(--sandbox)'--sandbox'[Restrict the process before the document is read, as scan does]:MODE:(auto require off)' \
+            '(-q --quiet)'{-q,--quiet}'[Print nothing but the result and errors]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        validate)
+          _arguments \
+            '(--schema)'--schema'[The schema to check against]:SCHEMA:(cyclonedx-1.4 cyclonedx-1.5 cyclonedx-1.6 cyclonedx-1.7 spdx-2.3 spdx-3.0.1 sarif-2.1.0)' \
+            '(--empty-fields)'--empty-fields'[Also list which fields of a CycloneDX CBOM are empty that the standard and the guidelines of CERT-In]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        rules)
+          _arguments \
+            '(--format)'--format'[The format of the result]:FORMAT:(text json)' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        doctor)
+          _arguments \
+            '(--format)'--format'[The format of the result]:FORMAT:(text json)' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        mcp)
+          _arguments \
+            '*'--root'[A folder that may be read, with everything below it]:FOLDER:_files' \
+            '(--write-to)'--write-to'[The one folder in which the assistant may have results written as new files]:FOLDER:_files' \
+            '(--max-seconds)'--max-seconds'[The most seconds that one scan may take]:SECONDS: ' \
+            '(--sandbox)'--sandbox'[Restrict the process]:MODE:(auto require off)' \
+            '(-q --quiet)'{-q,--quiet}'[Print no note to standard error]' \
+            '(-h --help)'{-h,--help}'[Print help]' \
+            '*:file:_files' ;;
+        help)
+          _arguments '1:command:(scan assess merge diff plan validate rules doctor mcp)' ;;
+      esac ;;
+  esac
+}
+if [ "${funcstack[1]}" = "_qnsqy-cbom" ]; then
+  _qnsqy-cbom "$@"
+else
+  compdef _qnsqy-cbom qnsqy-cbom
+fi

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "projects/example/locations/europe-west1/keyRings/shop/cryptoKeys/invoices",
+    "purpose": "ASYMMETRIC_SIGN",
+    "createTime": "2024-05-02T09:00:00Z",
+    "versionTemplate": {
+      "algorithm": "EC_SIGN_P256_SHA256",
+      "protectionLevel": "HSM"
+    }
+  },
+  {
+    "name": "projects/example/locations/europe-west1/keyRings/shop/cryptoKeys/backups",
+    "purpose": "ENCRYPT_DECRYPT",
+    "createTime": "2024-05-02T09:00:00Z",
+    "versionTemplate": {
+      "algorithm": "GOOGLE_SYMMETRIC_ENCRYPTION",
+      "protectionLevel": "SOFTWARE"
+    }
+  }
+]

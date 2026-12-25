@@ -1,0 +1,160 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The result of `qnsqy-cbom doctor --format json`",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "tool",
+    "system",
+    "sandbox",
+    "schemas",
+    "readers",
+    "rules",
+    "policies",
+    "limits"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "What this document is",
+      "const": "qnsqy-cbom-doctor"
+    },
+    "formatVersion": {
+      "type": "integer",
+      "description": "Goes up when a field is taken away or changes its meaning",
+      "minimum": 0,
+      "const": 1
+    },
+    "tool": {
+      "type": "object",
+      "description": "The program that wrote it",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "`qnsqy-cbom`"
+        },
+        "version": {
+          "type": "string",
+          "description": "Its version"
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "description": "The system",
+      "required": [
+        "os",
+        "architecture"
+      ],
+      "properties": {
+        "os": {
+          "type": "string",
+          "description": "Its name, such as `linux`"
+        },
+        "architecture": {
+          "type": "string",
+          "description": "The processor that the program is built for, such as `x86_64`"
+        }
+      }
+    },
+    "sandbox": {
+      "type": "object",
+      "description": "The restriction of the process by the kernel",
+      "required": [
+        "state",
+        "restrictsFiles",
+        "fileOutsideRefused"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "description": "What is in force, in words"
+        },
+        "restrictsFiles": {
+          "type": "boolean",
+          "description": "`true` when writing outside the folders of the outputs is refused"
+        },
+        "fileOutsideRefused": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "The result of a try, made now: `true` when the system refused to make such a file. `null` when nothing is restricted"
+        }
+      }
+    },
+    "schemas": {
+      "type": "array",
+      "description": "The official schemas inside the program",
+      "items": {
+        "type": "string"
+      }
+    },
+    "readers": {
+      "type": "integer",
+      "description": "How many readers there are",
+      "minimum": 0
+    },
+    "rules": {
+      "type": "integer",
+      "description": "How many rules there are",
+      "minimum": 0
+    },
+    "policies": {
+      "type": "array",
+      "description": "The policies that are built in",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limits": {
+      "type": "object",
+      "description": "The limits of a scan",
+      "required": [
+        "files",
+        "fileBytes",
+        "folderDepth",
+        "archiveDepth",
+        "archiveEntries",
+        "archiveBytes"
+      ],
+      "properties": {
+        "files": {
+          "type": "integer",
+          "description": "Files that are looked at",
+          "minimum": 0
+        },
+        "fileBytes": {
+          "type": "integer",
+          "description": "Bytes up to which a file is read whole",
+          "minimum": 0
+        },
+        "folderDepth": {
+          "type": "integer",
+          "description": "Folders inside folders",
+          "minimum": 0
+        },
+        "archiveDepth": {
+          "type": "integer",
+          "description": "Archives inside archives",
+          "minimum": 0
+        },
+        "archiveEntries": {
+          "type": "integer",
+          "description": "Entries that are read from one archive",
+          "minimum": 0
+        },
+        "archiveBytes": {
+          "type": "integer",
+          "description": "Bytes that are unpacked from one archive",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

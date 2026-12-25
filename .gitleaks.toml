@@ -1,0 +1,31 @@
+# What gitleaks passes over in this repository. The tests put their keys
+# together from filler, and some tables hold names that look like a key. So
+# `gitleaks detect` names nothing here, and whatever it names is new.
+title = "qnsqy-cbom"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The marks of a private key with no key between them: a key has 40 base64 characters or more in a row"
+targetRules = ["private-key"]
+regexTarget = "match"
+regexes = ['''^(?:[A-Za-z0-9+/=]{0,39}[^A-Za-z0-9+/=])*[A-Za-z0-9+/=]{0,39}$''']
+
+[[allowlists]]
+description = "An age identity made of one letter"
+targetRules = ["age-secret-key"]
+regexTarget = "match"
+regexes = ['''^AGE-SECRET-KEY-1Q+$''']
+
+[[allowlists]]
+description = "Names of algorithms and of a licence"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+  '''^(?:PRF|CKM|CKK)_[A-Z0-9_]+$''',
+  '''^ChaCha20-Poly1305$''',
+  '''^XSalsa20-Poly1305$''',
+  '''^Hippocratic-2\.1$''',
+  '''^RSA-PKCS1-1\.5-2048$''',
+]

@@ -1,0 +1,103 @@
+[package]
+name = "qnsqy-cbom"
+version = "0.1.0"
+edition = "2021"
+# The oldest Rust that builds it. The library `time` sets it: its versions
+# before 0.3.47 have the security notice RUSTSEC-2026-0009, and from there on
+# it needs Rust 1.88.
+rust-version = "1.88"
+license = "Apache-2.0"
+authors = ["Quantum Sequrity, Inc."]
+description = "Offline cryptography inventory: finds keys, certificates, encrypted data and protocol settings in files and writes a CycloneDX Cryptography Bill of Materials (CBOM)."
+keywords = ["cbom", "cryptography", "post-quantum", "cyclonedx", "inventory"]
+categories = ["command-line-utilities", "cryptography"]
+repository = "https://github.com/quantumsequrity/qnsqy-cbom"
+readme = "README.md"
+# Not on crates.io.
+publish = false
+exclude = ["/fuzz"]
+
+[lib]
+name = "qnsqy_cbom"
+path = "src/lib.rs"
+
+[[bin]]
+name = "qnsqy-cbom"
+path = "src/main.rs"
+
+[dependencies]
+# Command line.
+clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+# Data formats.
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"
+# Hash functions for fingerprints and stable identifiers. The tool holds no
+# encryption, signing or key generation code.
+sha2 = "0.10"
+# SHA-1 is used for one thing: the fingerprint and key ID that the OpenPGP
+# format itself defines for version 4 keys. It protects nothing.
+sha1 = "0.10"
+# X.509 certificates, requests and revocation lists (parsing only, no
+# signature verification).
+x509-parser = "0.18"
+# Bounded text matching for configuration files and source rules.
+regex = "1"
+# DEFLATE. The feature stops at each block, so that empty ones are counted.
+miniz_oxide = { version = "0.8", features = ["block-boundary"] }
+# Clears buffers that held file content.
+zeroize = "1"
+# Random serial number of a CBOM (operating-system randomness).
+getrandom = "0.3"
+# Validation against the vendored official JSON schemas. Remote and file
+# reference resolution are switched off: the tool never fetches a schema.
+jsonschema = { version = "0.63", default-features = false }
+# Timestamps in RFC 3339.
+time = { version = "0.3", features = ["formatting", "parsing"] }
+
+[target.'cfg(unix)'.dependencies]
+# Constants for opening files without following symbolic links.
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The restriction of the process (see src/sandbox.rs): the kernel's Landlock
+# interface, through the crate of the Landlock project. The system calls,
+# and so the unsafe code, are in that crate and not in this one.
+landlock = "0.4"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+opt-level = 1
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 4
+debug = 0
+strip = true
+# A wrapped length in a parser is a defect: stop instead of going on.
+overflow-checks = true
+# Unwinding is kept on purpose: the scan catches a panic inside one file's
+# analysis, records the file as not read, and goes on with the next file.
+panic = "unwind"

@@ -1,0 +1,128 @@
+# In a pipeline
+
+A pipeline can write the CBOM of every version of your software, show the findings where you look at other findings, and stop when something weak is added.
+
+One script does the work everywhere: [`scripts/pipeline.sh`](../scripts/pipeline.sh). It takes one fixed version of the program, compares it with the sum that you state before anything of it runs, and scans. The scan itself opens no network connection.
+
+You need two values from the release that you choose: the address of the archive `qnsqy-cbom-VERSION-linux-x86_64.tar.gz`, and its line in `SHA256SUMS`. Check the signature of that list once, by hand, and write both values into your pipeline. A new version is then a change that somebody has looked at. The archive can also lie in a store of your own: every example works with that address, and with a path.
+
+## Start with the state of today
+
+A program that has grown for years has findings, and a pipeline that is red from the first day helps nobody. Write down the state of today once, and let the pipeline speak only of what is new:
+
+<!-- not run: it writes into the repository of your project -->
+```sh
+qnsqy-cbom scan . --output cbom.baseline.json
+git add cbom.baseline.json
+```
+
+With `--baseline cbom.baseline.json --fail-on high` the scan ends with 1 only for a **new** finding of that severity. Write the file again when you have repaired something, or when you accept a finding: the change in the repository shows who did it, and when.
+
+| Exit code | What the pipeline does |
+|---|---|
+| 0 | goes on |
+| 1 | stops: there is a finding at or above `--fail-on` |
+| 2 | stops: the call is wrong |
+| 3 | stops: `--strict` was given, and the scan left something out |
+| 5 | stops: a file could not be read or written, or the archive is not the one with the stated sum |
+
+## GitHub
+
+`OWNER/REPOSITORY` and `COMMIT` stand for this repository and the full commit of the version, the other words in capitals for the two values above.
+
+```yaml
+name: cryptography
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write # for the page "Code scanning"
+
+jobs:
+  cbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cbom
+        uses: OWNER/REPOSITORY@COMMIT
+        with:
+          archive: ADDRESS_OF_THE_ARCHIVE
+          sha256: SUM_OF_THE_ARCHIVE
+          baseline: cbom.baseline.json
+          fail-on: high
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        if: always()
+        with:
+          sarif_file: ${{ steps.cbom.outputs.sarif }}
+          category: qnsqy-cbom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cbom
+          path: ${{ steps.cbom.outputs.cbom }}
+```
+
+The page "Code scanning" exists for public repositories, and for private ones with GitHub Code Security. Without it, leave out the step with SARIF and the line `security-events`. All inputs of the action stand in [`action.yml`](../action.yml).
+
+## GitLab
+
+Copy [`packaging/gitlab-ci.yml`](../packaging/gitlab-ci.yml) into the `.gitlab-ci.yml` of your project, and `scripts/pipeline.sh` into its folder `scripts`. Set `CBOM_ARCHIVE` and `CBOM_SHA256`. The CBOM, the findings as SARIF and a report for people are kept with the job.
+
+GitLab shows the findings in its own pages when the job ends without an error. So `CBOM_FAIL_ON` stands empty in the template. A second job with `CBOM_FAIL_ON: high` can stop the pipeline.
+
+## Jenkins
+
+```groovy
+pipeline {
+  agent { label 'linux' }
+  environment {
+    CBOM_ARCHIVE = 'ADDRESS_OF_THE_ARCHIVE'
+    CBOM_SHA256 = 'SUM_OF_THE_ARCHIVE'
+    CBOM_OUTPUT = 'cbom.cdx.json'
+    CBOM_HTML = 'cbom.html'
+    CBOM_BASELINE = 'cbom.baseline.json'
+    CBOM_FAIL_ON = 'high'
+  }
+  stages {
+    stage('Cryptography') {
+      steps { sh 'bash scripts/pipeline.sh' }
+    }
+  }
+  post {
+    always { archiveArtifacts artifacts: 'cbom.cdx.json, cbom.html', allowEmptyArchive: true }
+  }
+}
+```
+
+## Any other system, or a plain shell
+
+<!-- not run: it needs the archive of a release -->
+```sh
+CBOM_ARCHIVE=./qnsqy-cbom-VERSION-linux-x86_64.tar.gz \
+CBOM_SHA256=SUM_OF_THE_ARCHIVE \
+CBOM_PATHS=src \
+CBOM_FAIL_ON=high \
+bash scripts/pipeline.sh
+```
+
+With a program that is there already, `CBOM_PROGRAM=/usr/bin/qnsqy-cbom` takes the place of the first two lines. The top of the script lists every variable.
+
+## Images of containers
+
+Scan the image that you ship, not only the source: it holds the libraries of the system too.
+
+<!-- not run: it needs a container of your own -->
+```sh
+podman save -o app.tar app:latest # or docker save
+qnsqy-cbom scan app.tar --output app.cbom.json
+```
+
+## Things to know
+
+* The time of the scan stands in the CBOM. With `SOURCE_DATE_EPOCH`, or `--timestamp`, the same files give the same file.
+* The files that the script writes are replaced on the next run (`--force`). Name places that nothing else uses.
+* `--strict` (`CBOM_STRICT=1`) ends with 3 when something was left out, for example a file that could not be read or a limit that was reached. [FEATURES.md](FEATURES.md#when-a-scan-is-not-complete) says what counts. Turn it on when you have looked at what it names.
+* In a call that you write yourself, `--max-seconds 600` ends the scan after ten minutes with what it found until then. Give `--strict` with it, so that a result that is not whole stops the pipeline.
+* A CBOM names paths, libraries and weak places. Treat it like the source of the program.

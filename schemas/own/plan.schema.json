@@ -1,0 +1,649 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The result of `qnsqy-cbom plan --format json`",
+  "type": "object",
+  "required": [
+    "format",
+    "formatVersion",
+    "tool",
+    "source",
+    "assets",
+    "coverage",
+    "stages",
+    "steps",
+    "impact",
+    "impactLeftOut",
+    "postQuantum",
+    "scenario"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "What this document is",
+      "const": "qnsqy-cbom-plan"
+    },
+    "formatVersion": {
+      "type": "integer",
+      "description": "Goes up when a field is taken away or changes its meaning",
+      "minimum": 0,
+      "const": 1
+    },
+    "tool": {
+      "type": "object",
+      "description": "The program that wrote it",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "`qnsqy-cbom`"
+        },
+        "version": {
+          "type": "string",
+          "description": "Its version"
+        }
+      }
+    },
+    "source": {
+      "type": "string",
+      "description": "The CBOM that the plan was made from"
+    },
+    "assets": {
+      "type": "integer",
+      "description": "How many cryptographic assets that CBOM lists",
+      "minimum": 0
+    },
+    "coverage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the scan behind the CBOM looked at. `null` when the CBOM does not say it",
+      "required": [
+        "filesLookedAt",
+        "filesWithAssets",
+        "partlyRead",
+        "notUnderstood",
+        "unreadable",
+        "ignored",
+        "archivesNotOpened",
+        "codeNotRead",
+        "programsNotTakenApart",
+        "specialFilesSkipped",
+        "limits",
+        "gaps"
+      ],
+      "properties": {
+        "filesLookedAt": {
+          "type": "integer",
+          "description": "Files that were looked at",
+          "minimum": 0
+        },
+        "filesWithAssets": {
+          "type": "integer",
+          "description": "Files in which something was found",
+          "minimum": 0
+        },
+        "partlyRead": {
+          "type": "integer",
+          "description": "Files that were read in part",
+          "minimum": 0
+        },
+        "notUnderstood": {
+          "type": "integer",
+          "description": "Files that name cryptography in a form that is not read",
+          "minimum": 0
+        },
+        "unreadable": {
+          "type": "integer",
+          "description": "Paths that could not be read",
+          "minimum": 0
+        },
+        "ignored": {
+          "type": "integer",
+          "description": "Paths that were left out because it was asked for",
+          "minimum": 0
+        },
+        "archivesNotOpened": {
+          "type": "integer",
+          "description": "Archives, disk images and file systems of kinds that are not opened",
+          "minimum": 0
+        },
+        "codeNotRead": {
+          "type": "integer",
+          "description": "Files of program code in languages that are not read",
+          "minimum": 0
+        },
+        "programsNotTakenApart": {
+          "type": "integer",
+          "description": "Programs that were searched and not taken apart",
+          "minimum": 0
+        },
+        "specialFilesSkipped": {
+          "type": "integer",
+          "description": "Pipes, sockets and devices, which are not opened",
+          "minimum": 0
+        },
+        "limits": {
+          "type": "array",
+          "description": "Limits that were reached",
+          "items": {
+            "type": "string"
+          }
+        },
+        "leftOutByOptions": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What an option such as `--no-code` left out of the scan, in words. `null` when there is nothing"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "`true` when any of these fields says that something was left out"
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "description": "The stages, in the order of the plan",
+      "items": {
+        "$ref": "#/definitions/stage"
+      }
+    },
+    "steps": {
+      "type": "array",
+      "description": "The steps, in the order of the plan",
+      "items": {
+        "$ref": "#/definitions/step"
+      }
+    },
+    "impact": {
+      "type": "array",
+      "description": "The algorithms that a quantum computer breaks, with what rests on them",
+      "items": {
+        "$ref": "#/definitions/impact"
+      }
+    },
+    "impactLeftOut": {
+      "type": "integer",
+      "description": "How many more such algorithms there are than `impact` lists",
+      "minimum": 0
+    },
+    "postQuantum": {
+      "type": "integer",
+      "description": "How many assets are post-quantum already",
+      "minimum": 0
+    },
+    "scenario": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "How long data has to stay secret, with the numbers of `--data-years`, `--migration-years` and `--horizon`. `null` without them",
+      "required": [
+        "start",
+        "dataYears",
+        "migrationYears",
+        "horizon",
+        "horizonChosen",
+        "secretUntil",
+        "yearsExposed",
+        "finishedBy",
+        "certificatesPastHorizon",
+        "words"
+      ],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "description": "The year in which the migration starts",
+          "minimum": 0
+        },
+        "dataYears": {
+          "type": "integer",
+          "description": "How many years data has to stay secret",
+          "minimum": 0
+        },
+        "migrationYears": {
+          "type": "integer",
+          "description": "How many years the migration takes",
+          "minimum": 0
+        },
+        "horizon": {
+          "type": "integer",
+          "description": "The year from which a quantum computer is reckoned with",
+          "minimum": 0
+        },
+        "horizonChosen": {
+          "type": "boolean",
+          "description": "`false` when no year was given and the year of NIST IR 8547 stands there"
+        },
+        "secretUntil": {
+          "type": "integer",
+          "description": "Until when the last data has to stay secret that is still written under the old algorithms",
+          "minimum": 0
+        },
+        "yearsExposed": {
+          "type": "integer",
+          "description": "How many years of that lie behind the horizon",
+          "minimum": 0
+        },
+        "finishedBy": {
+          "type": "integer",
+          "description": "The year in which the migration has to be finished so that nothing is exposed"
+        },
+        "certificatesPastHorizon": {
+          "type": "integer",
+          "description": "How many certificates are still valid in the year of the horizon or later",
+          "minimum": 0
+        },
+        "words": {
+          "type": "array",
+          "description": "The same as sentences",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "seen": {
+      "type": "array",
+      "description": "Every thing that was seen in more than one kind of place, or of which something follows from where it was seen",
+      "items": {
+        "$ref": "#/definitions/thing"
+      }
+    }
+  },
+  "definitions": {
+    "stage": {
+      "type": "object",
+      "description": "A stage",
+      "required": [
+        "id",
+        "title",
+        "why"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Its word",
+          "enum": [
+            "today",
+            "secrecy",
+            "anchors",
+            "signatures",
+            "hash-functions",
+            "policy",
+            "reduced",
+            "look-into"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "Its heading"
+        },
+        "why": {
+          "type": "string",
+          "description": "Why it has this place in the order"
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "description": "A step",
+      "required": [
+        "number",
+        "stage",
+        "severity",
+        "name",
+        "assets",
+        "places",
+        "placesTotal",
+        "evidence",
+        "reasons",
+        "change",
+        "how",
+        "advice",
+        "restsOnIt",
+        "secrecy",
+        "after",
+        "state",
+        "condition"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "description": "Its number, from 1",
+          "minimum": 0
+        },
+        "stage": {
+          "type": "string",
+          "description": "The `id` of its stage"
+        },
+        "severity": {
+          "type": "string",
+          "description": "The highest severity of its findings",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "What it is about"
+        },
+        "assets": {
+          "type": "array",
+          "description": "The identifiers of its assets in the CBOM",
+          "items": {
+            "type": "string"
+          }
+        },
+        "places": {
+          "type": "array",
+          "description": "The first 50 places, as `path` or `path:line`",
+          "items": {
+            "type": "string"
+          }
+        },
+        "placesTotal": {
+          "type": "integer",
+          "description": "How many places there are",
+          "minimum": 0
+        },
+        "evidence": {
+          "type": "string",
+          "description": "What the assets are in the system: the words of the property `evidence`",
+          "enum": [
+            "present",
+            "configured",
+            "referenced",
+            "linked",
+            "loaded",
+            "observed",
+            "offered",
+            "mentioned",
+            "assumed",
+            "reported",
+            "unresolved"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "description": "What is wrong: one entry for each finding",
+          "items": {
+            "$ref": "#/definitions/reason"
+          }
+        },
+        "change": {
+          "type": "string",
+          "description": "How it can be changed",
+          "enum": [
+            "setting",
+            "connection",
+            "named-in-a-file",
+            "setting-in-a-text",
+            "key",
+            "service-key",
+            "certificate",
+            "certificate-authority",
+            "password-hashes",
+            "source-code",
+            "compiled-program",
+            "library",
+            "encrypted-data",
+            "signed-data",
+            "not-known"
+          ]
+        },
+        "how": {
+          "type": "string",
+          "description": "The same as a sentence"
+        },
+        "advice": {
+          "type": "array",
+          "description": "What to move to",
+          "items": {
+            "type": "string"
+          }
+        },
+        "restsOnIt": {
+          "description": "What has to be changed or tested with it",
+          "allOf": [
+            {
+              "$ref": "#/definitions/dependents"
+            }
+          ]
+        },
+        "secrecy": {
+          "type": "boolean",
+          "description": "`true` when something secret rests on what a quantum computer breaks"
+        },
+        "after": {
+          "type": "array",
+          "description": "The numbers of the steps that come before it",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "state": {
+          "type": "string",
+          "description": "Whether it can be done now: `can-be-done` when nothing in the CBOM stands in the way and the software found has what it needs, `blocked` when that software is too old, `not-verified` when the CBOM does not show it",
+          "enum": [
+            "can-be-done",
+            "blocked",
+            "not-verified"
+          ]
+        },
+        "condition": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the state rests on, or `null`"
+        },
+        "needs": {
+          "type": "array",
+          "description": "The libraries that a blocked step needs, each with its first version",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "description": "What has to be known before it can be said whether the step can be done",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seen": {
+          "type": "array",
+          "description": "The things of this step that were seen in more than one kind of place, or of which something follows from where they were seen",
+          "items": {
+            "$ref": "#/definitions/thing"
+          }
+        }
+      }
+    },
+    "reason": {
+      "type": "object",
+      "description": "A reason",
+      "required": [
+        "rule",
+        "message"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The rule, as in `qnsqy-cbom rules`"
+        },
+        "message": {
+          "type": "string",
+          "description": "The sentence of the finding"
+        }
+      }
+    },
+    "impact": {
+      "type": "object",
+      "description": "An algorithm with what rests on it",
+      "required": [
+        "algorithm",
+        "quantum",
+        "restsOnIt"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "description": "Its name"
+        },
+        "quantum": {
+          "type": "string",
+          "description": "What a quantum computer does to it: the words of the property `quantum`"
+        },
+        "restsOnIt": {
+          "description": "What rests on it",
+          "allOf": [
+            {
+              "$ref": "#/definitions/dependents"
+            }
+          ]
+        }
+      }
+    },
+    "dependents": {
+      "type": "object",
+      "description": "What rests on something, directly or by way of something else",
+      "required": [
+        "total",
+        "atLeast",
+        "kinds",
+        "names",
+        "files"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "description": "How many assets",
+          "minimum": 0
+        },
+        "atLeast": {
+          "type": "boolean",
+          "description": "`true` when there are more than were counted"
+        },
+        "kinds": {
+          "type": "object",
+          "description": "How many of each kind",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "names": {
+          "type": "array",
+          "description": "The names of the first 50",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "integer",
+          "description": "In how many files they and the thing itself were found",
+          "minimum": 0
+        },
+        "first": {
+          "type": "object",
+          "description": "The names of the first of them, by kind",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "notCounted": {
+          "type": "array",
+          "description": "What the links of the CBOM do not show, and what is not counted for that reason",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "thing": {
+      "type": "object",
+      "description": "A thing with every kind of place that it was seen in. One thing can have several entries in the CBOM: one for program code, one for compiled programs, one for settings",
+      "required": [
+        "kind",
+        "name",
+        "severity",
+        "seenIn",
+        "follows",
+        "assets"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "What it is",
+          "enum": [
+            "algorithm",
+            "protocol version",
+            "library",
+            "certificate",
+            "private key"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name"
+        },
+        "severity": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The highest severity of the findings on it, or `null`"
+        },
+        "seenIn": {
+          "type": "array",
+          "description": "The kinds of its places",
+          "items": {
+            "type": "string",
+            "enum": [
+              "program-code",
+              "compiled-program",
+              "settings",
+              "package-list",
+              "key-or-certificate-file",
+              "protected-data",
+              "key-service",
+              "running-program",
+              "network",
+              "offered",
+              "text"
+            ]
+          }
+        },
+        "follows": {
+          "type": "array",
+          "description": "What follows from where it was seen, as sentences",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assets": {
+          "type": "array",
+          "description": "The `bom-ref` of its entries in the CBOM",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

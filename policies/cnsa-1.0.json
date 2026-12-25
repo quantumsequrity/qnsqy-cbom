@@ -1,0 +1,29 @@
+{
+  "id": "cnsa-1.0",
+  "title": "CNSA 1.0 (the older list)",
+  "source": "NSA, Immediate Actions to Push Toward Post-Quantum (PP-26-4956, December 2026, version 1.0), page 7, Table II \"CNSA 1.0 algorithms from CNSS Policy 15 (October 2016)\". This is the older list: its public-key algorithms do not withstand a large quantum computer, and NSA asks for the move to CNSA 2.0",
+  "severity": "high",
+  "note": "This is the older list. Its public-key algorithms (RSA, Diffie-Hellman, ECDH and ECDSA) do not withstand a large quantum computer, and NSA asks for the move to CNSA 2.0: the document that prints this table calls CNSA 1.0 an interim solution for systems that cannot be upgraded yet (page 4). An inventory that passes this list is not ready for quantum computers, and the findings on that stay in the report. The list is this tool's reading of the public table. It is an aid for comparing an inventory with the suite: it is not an assessment by NSA and not a certification. The table names no message authentication code and no key derivation function; those built on a hash or on AES are judged by that hash or by AES. It names no mode of AES either. AES is the cipher of FIPS 197, and that standard asks for a mode that is approved by FIPS or recommended by NIST: so AES with 256-bit keys is on this list in the modes of the SP 800-38 series, and AES in another mode (OCB, EAX, SIV), or in a mode that was not read, is not. A key of 256 bits for AES has no mode of its own and is judged by its size. ECB is a mode of SP 800-38A, so AES-256 in ECB mode is on the list, and it is the finding on that mode that says what is wrong with it. This list does not judge the padding of RSA. The table names the curve P-384 and the hash SHA-384 and no other. P-521 is therefore not on this list, although page 1 of the same document gives curves \"other than P-384 or P-521\" as an example of what is not approved; SHA-512 stands in the table of CNSA 2.0 alone. For Diffie-Hellman the table names the groups of RFC 3526, from 3072 bits. RFC 9151, which says how the suite is used with TLS, names ffdhe3072 and ffdhe4096 (section 5.3). These groups are on the list, and no other: neither one of its own nor one with a small subgroup. RFC 9151 names no cipher suite whose keys come from a pre-shared key or from Kerberos alone, and asks for a key exchange beside a pre-shared key (section 7.4), so such a suite is not on the list. What a scan could not identify or read (an algorithm, the hash of a construction, the mode of AES, the curve, the group or the size of a key that a cipher suite leaves open, a name in a settings file) is not shown to be on the list and is reported as not allowed.",
+  "advice": "Keep what is on the list of CNSA 2.0, and move the rest to that list. For a system that cannot be upgraded yet, the algorithms of this older list are an interim solution.",
+  "allow": [
+    { "algorithm": "aes", "minBits": 256, "modes": ["ECB", "CBC", "CBC-HMAC", "CFB", "OFB", "CTR", "CCM", "GCM", "XTS", "KW", "KWP"], "note": "AES with 256-bit keys in a mode of the NIST SP 800-38 series" },
+    { "algorithm": "ecdh", "curves": ["P-384"], "note": "ECDH with the curve P-384" },
+    { "algorithm": "ecdsa", "curves": ["P-384"], "note": "ECDSA with the curve P-384" },
+    { "algorithm": "ec", "curves": ["P-384"], "note": "keys on the curve P-384, for ECDH or ECDSA" },
+    { "algorithm": "sha2", "minBits": 384, "maxBits": 384, "note": "SHA-384" },
+    { "algorithm": "ffdh", "parameterSets": ["modp3072", "modp4096", "modp6144", "modp8192", "ffdhe3072", "ffdhe4096"], "note": "Diffie-Hellman with a group of RFC 3526 from 3072 bits, or with ffdhe3072 or ffdhe4096" },
+    { "algorithm": "rsa", "minBits": 3072, "note": "RSA with a modulus of 3072 bits or more" }
+  ],
+  "deny": [
+    { "algorithm": "ecdh", "curves": ["P-521"], "note": "the table names P-384 alone. Page 1 of the same document gives curves \"other than P-384 or P-521\" as an example of what is not approved" },
+    { "algorithm": "ecdsa", "curves": ["P-521"], "note": "the table names P-384 alone. Page 1 of the same document gives curves \"other than P-384 or P-521\" as an example of what is not approved" },
+    { "algorithm": "ec", "curves": ["P-521"], "note": "the table names P-384 alone. Page 1 of the same document gives curves \"other than P-384 or P-521\" as an example of what is not approved" },
+    { "algorithm": "sha2", "minBits": 512, "note": "the table names SHA-384 alone; SHA-512 is on the list of CNSA 2.0" },
+    { "algorithm": "ml-kem", "note": "this older list names no post-quantum algorithm; ML-KEM-1024 is on the list of CNSA 2.0" },
+    { "algorithm": "ml-dsa", "note": "this older list names no post-quantum algorithm; ML-DSA-87 is on the list of CNSA 2.0" },
+    { "algorithm": "lms", "note": "this older list names no post-quantum algorithm; LMS with one level is on the list of CNSA 2.0, for signing firmware and software" },
+    { "algorithm": "xmss", "parameterSetPrefixes": ["XMSSMT"], "note": "this older list names no post-quantum algorithm, and the multi-tree XMSS^MT is not on the list of CNSA 2.0 either" },
+    { "algorithm": "xmss", "note": "this older list names no post-quantum algorithm; XMSS is on the list of CNSA 2.0, for signing firmware and software" }
+  ],
+  "constructions": ["hmac", "hkdf", "pbkdf2", "cmac", "gmac"]
+}

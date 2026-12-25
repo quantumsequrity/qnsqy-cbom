@@ -1,0 +1,41 @@
+name: A wrong answer
+description: The tool says something that is not true, or judges it wrongly
+labels: [wrong-answer]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach a real key, a password, a token or a file with one in it.** Make a file for the report that shows the same thing. A security problem in the tool itself does not belong here: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: "the output of: qnsqy-cbom --version, and for example Debian 13, 64-bit"
+    validations:
+      required: true
+  - type: textarea
+    id: said
+    attributes:
+      label: What the tool says
+      description: The command, and the lines of the report that are wrong
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: What would be right, and how you know
+      description: A standard, a manual page, or the output of another program
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: A small file that shows it
+      description: Made for this report, without anything secret
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no real key, password, token or name of a person in this report
+          required: true
