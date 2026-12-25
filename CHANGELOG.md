@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0 (not released)
+## 0.1.0 (2026-12-25)
 
 The first version. qnsqy-cbom finds the cryptography in files, folders, archives and images. It says what is classical, what is post-quantum and what is weak today, and it makes a plan for the migration. It is one program for Linux, on 64-bit and 32-bit Intel or AMD and on 64-bit ARM. [docs/FEATURES.md](docs/FEATURES.md) describes each part, and [docs/GUIDE.md](docs/GUIDE.md) shows how to use it.
 

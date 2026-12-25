@@ -90,7 +90,7 @@ On Linux, `sudo qnsqy-cbom scan --running` adds which libraries of cryptography 
 
 **1. On a device with a network,** take the archive for the other device, `SHA256SUMS` and `SHA256SUMS.asc` from the release. Check the signature, then the sum:
 
-<!-- not run: there is no release yet -->
+<!-- not run: needs the files of a release -->
 ```sh
 gpg --verify SHA256SUMS.asc SHA256SUMS
 grep linux-x86_64.tar.gz SHA256SUMS | sha256sum -c

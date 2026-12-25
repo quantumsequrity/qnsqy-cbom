@@ -58,7 +58,7 @@ What a CBOM tool answers decides what gets repaired. These are three of nine cas
 
 ## Install
 
-The signed files for Linux follow at https://github.com/quantumsequrity/qnsqy-cbom/releases. Until then, install it from the source, with Rust 1.88 or newer: `cargo install --locked --git https://github.com/quantumsequrity/qnsqy-cbom qnsqy-cbom`. A release holds these files, the list of their sums (`SHA256SUMS`) and a signature of that list. Take the one for your system:
+The releases stand at https://github.com/quantumsequrity/qnsqy-cbom/releases. Each holds these files, the list of their sums (`SHA256SUMS`) and a signature of that list. Take the one for your system:
 
 | File | For |
 |---|---|
@@ -77,7 +77,7 @@ cd qnsqy-cbom-*-linux-x86_64
 ./qnsqy-cbom --version
 ```
 
-Go on only when the first command says `OK`: the download is whole. That it comes from us is shown by the signature: `gpg --verify SHA256SUMS.asc SHA256SUMS`. The key is stated here with the first release.
+Go on only when the first command says `OK`: the download is whole. That it comes from us is shown by the signature: `gpg --verify SHA256SUMS.asc SHA256SUMS`. The key is [`SIGNING-KEY.asc`](SIGNING-KEY.asc). Read it in once with `gpg --import SIGNING-KEY.asc`, and compare the fingerprint that `gpg --verify` shows with this one: `9518A984D8979C93434978AD596F6BE594A56AF6`.
 
 **With a package,** the command is `qnsqy-cbom` in every folder:
 
