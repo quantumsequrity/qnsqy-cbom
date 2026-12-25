@@ -240,7 +240,7 @@ CycloneDX, SPDX and SARIF are checked against their official schemas before they
 
 ## From the list to the migration
 
-qnsqy-cbom shows where to migrate. To protect your data itself with post-quantum cryptography you can use **[qnsqy](https://quantumsequrity.com)**, the main product of Quantum Sequrity. It uses NIST standardized algorithms such as ML-KEM and ML-DSA. We ran qnsqy's algorithm tests on NIST's own test server (ACVTS Demo): 44 of 44 test sets passed. qnsqy is a separate product, and qnsqy-cbom works without it.
+qnsqy-cbom shows where to migrate. To protect your data itself with post-quantum cryptography you can use **[qnsqy](https://quantumsequrity.com)**, the main product of Quantum Sequrity. It uses NIST standardized algorithms such as ML-KEM and ML-DSA. qnsqy is a separate product, and qnsqy-cbom works without it.
 
 ## All pages
 
