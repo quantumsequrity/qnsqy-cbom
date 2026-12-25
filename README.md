@@ -1,6 +1,17 @@
-# qnsqy-cbom
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="qnsqy-cbom" width="440">
+  </picture>
+</h1>
+
+<div align="center">
 
 **Find out where classical cryptography is being used in your systems, and what to use instead.**
+
+[Install](#install) · [First scan](#first-scan) · [Features](docs/FEATURES.md) · [Guide](docs/GUIDE.md) · [AI agents](docs/AI-AGENTS.md) · [Ranking](docs/RANKING.md) · [Demo](https://youtu.be/dsNMxrIkYzo)
+
+</div>
 
 [![Watch the demo of qnsqy-cbom on YouTube](docs/images/demo.jpg)](https://youtu.be/dsNMxrIkYzo)
 
