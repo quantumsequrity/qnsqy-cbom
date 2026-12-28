@@ -14,6 +14,10 @@
 //! A result with no findings means that nothing this tool recognises was
 //! found. It is not proof that no cryptography is present, and no output of
 //! this tool is a certification of any kind.
+//!
+//! The library is there for the program and its tests, and its functions may
+//! change with every version. What stays the same within version 1 are the
+//! commands of the program, their options, the exit codes and the outputs.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(

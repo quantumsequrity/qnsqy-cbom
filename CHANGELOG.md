@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.0 (2026-12-29)
+
+The commands, their options, the exit codes and the fields of the outputs stay as they are within version 1: a later version adds to them and takes nothing away. A script or a pipeline that calls qnsqy-cbom today goes on working.
+
+The program finds the same as 0.1.0. New is how you get it:
+
+* **Packages** for apt, dnf and zypper, for npm and for Homebrew, and a container image for Docker and Podman. [README.md](README.md#install) has the command for each system.
+* **For AI agents,** an entry in the MCP Registry, and [a plugin](https://github.com/quantumsequrity/qnsqy-cbom-plugin) for Claude Code, Codex, Gemini CLI and Antigravity.
+
 ## 0.1.0 (2026-12-25)
 
 The first version. qnsqy-cbom finds the cryptography in files, folders, archives and images. It says what is classical, what is post-quantum and what is weak today, and it makes a plan for the migration. It is one program for Linux, on 64-bit and 32-bit Intel or AMD and on 64-bit ARM. [docs/FEATURES.md](docs/FEATURES.md) describes each part, and [docs/GUIDE.md](docs/GUIDE.md) shows how to use it.
