@@ -54,6 +54,13 @@ claude mcp add qnsqy-cbom -- npx -y qnsqy-cbom mcp --root /srv/app
 
 For Claude Code, Codex, Gemini CLI and Antigravity there is also [a plugin](https://github.com/quantumsequrity/qnsqy-cbom-plugin). It teaches the agent when to use qnsqy-cbom, how to explain the findings, and what it must not do. It works with the server above, and also without it.
 
+| Agent | Commands that add the plugin |
+|---|---|
+| Claude Code | `claude plugin marketplace add quantumsequrity/qnsqy-cbom-plugin`<br>`claude plugin install qnsqy-cbom@qnsqy-cbom` |
+| Codex | `codex plugin marketplace add quantumsequrity/qnsqy-cbom-plugin`<br>`codex plugin add qnsqy-cbom@qnsqy-cbom` |
+| Gemini CLI | `gemini extensions install https://github.com/quantumsequrity/qnsqy-cbom-plugin` |
+| Antigravity | `agy plugin install https://github.com/quantumsequrity/qnsqy-cbom-plugin` |
+
 ## The tools that the agent gets
 
 | Tool | What it does |
