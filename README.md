@@ -70,7 +70,50 @@ What a CBOM tool answers decides what gets repaired. These are three of nine cas
 
 ## Install
 
-The releases stand at https://github.com/quantumsequrity/qnsqy-cbom/releases. Each holds these files, the list of their sums (`SHA256SUMS`) and a signature of that list. Take the one for your system:
+Each of these ways gives you the program of the [latest release](https://github.com/quantumsequrity/qnsqy-cbom/releases). With a package, the command is `qnsqy-cbom` in every folder.
+
+**Debian, Ubuntu** and their relatives:
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/qnsqy-cbom.asc https://cdn.quantumsequrity.com/cbom/qnsqy-cbom.asc
+echo "deb [signed-by=/etc/apt/keyrings/qnsqy-cbom.asc] https://cdn.quantumsequrity.com/cbom/deb stable main" | sudo tee /etc/apt/sources.list.d/qnsqy-cbom.list
+sudo apt update
+sudo apt install qnsqy-cbom
+```
+
+**Fedora, Red Hat Enterprise Linux, Amazon Linux** and their relatives:
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/qnsqy-cbom.repo https://cdn.quantumsequrity.com/cbom/rpm/qnsqy-cbom.repo
+sudo dnf install qnsqy-cbom
+```
+
+**SUSE:**
+
+```sh
+sudo zypper addrepo https://cdn.quantumsequrity.com/cbom/rpm/qnsqy-cbom.repo
+sudo zypper install qnsqy-cbom
+```
+
+apt, dnf and zypper check every package with our package key. When dnf or zypper shows the key and asks whether to trust it, compare its fingerprint with this one: `127B9C498A4409CB7E768F2B3E4EC494939D0A89`.
+
+**npm,** with Node.js 18 or newer, or **Homebrew** on Linux:
+
+```sh
+npm install --global qnsqy-cbom               # or run it once: npx qnsqy-cbom scan .
+brew install quantumsequrity/tap/qnsqy-cbom
+```
+
+**Docker or Podman.** Nothing is installed, and this is also the way on macOS and Windows. The image runs on 64-bit and 32-bit Intel and AMD, and on 64-bit ARM:
+
+```sh
+docker run --rm --network none --read-only -v /srv/app:/scan:ro ghcr.io/quantumsequrity/qnsqy-cbom scan /scan
+```
+
+### With a file from the release
+
+For a device without a network, or to check everything by hand. Each release holds these files, the list of their sums (`SHA256SUMS`) and a signature of that list. Take the one for your system:
 
 | File | For |
 |---|---|
@@ -98,7 +141,7 @@ sudo apt install ./qnsqy-cbom_VERSION_amd64.deb      # Debian, Ubuntu
 sudo dnf install ./qnsqy-cbom-VERSION-1.x86_64.rpm   # Fedora, Red Hat Enterprise Linux
 ```
 
-**In a container,** in the folder of the unpacked archive, which holds a [`Containerfile`](packaging/Containerfile):
+**An image of your own,** in the folder of the unpacked archive, which holds a [`Containerfile`](packaging/Containerfile):
 
 ```sh
 podman build -t qnsqy-cbom .

@@ -3,19 +3,17 @@
 class QnsqyCbom < Formula
   desc "Lists the cryptography in files as a CBOM, offline"
   homepage "%HOMEPAGE%"
-  version "%VERSION%"
+  url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-x86_64.tar.gz"
+  sha256 "%SHA256_LINUX_X86_64%"
   license "Apache-2.0"
 
   depends_on :linux
 
-  on_intel do
-    url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-x86_64.tar.gz"
-    sha256 "%SHA256_LINUX_X86_64%"
-  end
-
-  on_arm do
-    url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-aarch64.tar.gz"
-    sha256 "%SHA256_LINUX_AARCH64%"
+  on_linux do
+    on_arm do
+      url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-aarch64.tar.gz"
+      sha256 "%SHA256_LINUX_AARCH64%"
+    end
   end
 
   def install

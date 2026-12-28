@@ -36,6 +36,12 @@ The way to add it depends on the agent. Put your own folder in the place of `/sr
 
 Any other agent that speaks MCP needs the same two things: the command `qnsqy-cbom` and its arguments `mcp --root /srv/app`. The connection type is `stdio`.
 
+With Node.js 18 or newer you can leave out step 1. Write `npx` as the command, and `-y qnsqy-cbom` before the other arguments: npm then fetches the program at the first start. For example:
+
+```sh
+claude mcp add qnsqy-cbom -- npx -y qnsqy-cbom mcp --root /srv/app
+```
+
 **4. Start the agent again and ask it something.** For example:
 
 * "Scan /srv/app. Where is classical cryptography being used?"
@@ -43,6 +49,10 @@ Any other agent that speaks MCP needs the same two things: the command `qnsqy-cb
 * "Make a migration plan. Our data has to stay secret for 10 years, and the migration takes 3 years."
 * "Compare last month's CBOM with today's. What is new?"
 * "Is every algorithm on the CNSA 2.0 list?"
+
+## The plugin
+
+For Claude Code, Codex, Gemini CLI and Antigravity there is also [a plugin](https://github.com/quantumsequrity/qnsqy-cbom-plugin). It teaches the agent when to use qnsqy-cbom, how to explain the findings, and what it must not do. It works with the server above, and also without it.
 
 ## The tools that the agent gets
 

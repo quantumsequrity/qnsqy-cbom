@@ -1,0 +1,66 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.quantumsequrity/qnsqy-cbom",
+  "title": "qnsqy-cbom",
+  "description": "Finds classical cryptography in files and says what to use instead: CBOM and migration plan, offline",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/quantumsequrity/qnsqy-cbom",
+  "repository": {
+    "url": "https://github.com/quantumsequrity/qnsqy-cbom",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://quantumsequrity.com/logo.png",
+      "mimeType": "image/png",
+      "sizes": ["1024x1024"]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "qnsqy-cbom",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" },
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "The folder that the agent may read. The server reads nothing outside it",
+          "format": "filepath",
+          "isRequired": true
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/quantumsequrity/qnsqy-cbom:0.1.0",
+      "runtimeHint": "docker",
+      "transport": { "type": "stdio" },
+      "runtimeArguments": [
+        { "type": "named", "name": "--network", "value": "none" },
+        { "type": "positional", "value": "--read-only" },
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "The folder that the agent may read. It is read-only in the container",
+          "value": "type=bind,src={folder},dst=/scan,readonly",
+          "isRequired": true,
+          "variables": {
+            "folder": {
+              "description": "The whole path of the folder on this device",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        }
+      ],
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" },
+        { "type": "named", "name": "--root", "value": "/scan" }
+      ]
+    }
+  ]
+}

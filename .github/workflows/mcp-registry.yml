@@ -1,0 +1,34 @@
+# The entry in the MCP Registry, where AI agents look for tools.
+#
+# Start it by hand after a release, when the npm package and the container image
+# of that version are there: the registry looks at both. It signs in with the
+# identity of this repository, so no password or key is stored anywhere.
+name: mcp-registry
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the program of the registry, one fixed version
+        run: |
+          curl -fsSLo publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.46/mcp-publisher_linux_amd64.tar.gz
+          echo "545bee2f878d50c13eab426768d32d19c758e16be71a66a16ff26f5cc04c7508  publisher.tar.gz" | sha256sum --check --strict
+          tar -xzf publisher.tar.gz mcp-publisher
+      - name: publish packaging/mcp/server.json
+        working-directory: packaging/mcp
+        run: |
+          ../../mcp-publisher validate
+          ../../mcp-publisher login github-oidc
+          ../../mcp-publisher publish
