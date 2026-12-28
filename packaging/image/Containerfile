@@ -1,0 +1,11 @@
+# The image on ghcr.io/quantumsequrity/qnsqy-cbom: the program of a release and
+# its licences, nothing else. .github/workflows/image.yml builds it from the
+# signed archives, one folder for each processor. To build an image of your own
+# from one archive, take the Containerfile in that archive.
+FROM scratch
+ARG TARGETARCH
+COPY ${TARGETARCH}/qnsqy-cbom /qnsqy-cbom
+COPY ${TARGETARCH}/LICENSE ${TARGETARCH}/NOTICE ${TARGETARCH}/THIRD-PARTY-LICENSES.txt ${TARGETARCH}/COPYRIGHT-library.html ${TARGETARCH}/sbom.cdx.json /licenses/
+USER 65532:65532
+ENTRYPOINT ["/qnsqy-cbom"]
+CMD ["--help"]

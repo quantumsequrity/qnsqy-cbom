@@ -1,0 +1,84 @@
+# The container image, made from the signed archives of a release.
+#
+# Start it by hand after a release (Actions, image, Run workflow). Nothing is
+# built from the source here: the program in the image is the one of the
+# release, byte for byte. The actions used are pinned by their commits.
+name: image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version, for example 0.1.0
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: image
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      IMAGE: ghcr.io/quantumsequrity/qnsqy-cbom
+      KEY: 9518A984D8979C93434978AD596F6BE594A56AF6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the archives of the release, with their signature and sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir release image
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir release --pattern '*.tar.gz' --pattern 'SHA256SUMS*'
+          gpg --batch --quiet --import SIGNING-KEY.asc
+          cd release
+          gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep "^\[GNUPG:\] VALIDSIG .*$KEY$"
+          sha256sum --check --strict --ignore-missing SHA256SUMS
+          for pair in x86_64:amd64 aarch64:arm64 i686:386; do
+            name="qnsqy-cbom-$VERSION-linux-${pair%:*}"
+            tar -xzf "$name.tar.gz" -C ../image
+            mv "../image/$name" "../image/${pair#*:}"
+          done
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: build it and send it
+        id: send
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          about="Lists the cryptography in files as a CBOM (CycloneDX), offline"
+          source="https://github.com/$GITHUB_REPOSITORY"
+          words=()
+          for word in "title=qnsqy-cbom" "description=$about" "version=$VERSION" "licenses=Apache-2.0" \
+            "source=$source" "url=$source" "documentation=$source#readme" "vendor=Quantum Sequrity, Inc."; do
+            words+=(--label "org.opencontainers.image.$word" --annotation "index:org.opencontainers.image.$word")
+          done
+          docker buildx build image --file packaging/image/Containerfile --platform linux/amd64,linux/arm64,linux/386 \
+            "${words[@]}" --label io.modelcontextprotocol.server.name=io.github.quantumsequrity/qnsqy-cbom \
+            --provenance=false --metadata-file sent.json --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" --push
+          echo "digest=$(jq -r '."containerimage.digest"' sent.json)" >> "$GITHUB_OUTPUT"
+      - name: try it
+        env:
+          DIGEST: ${{ steps.send.outputs.digest }}
+        run: |
+          run=(docker run --rm --network none --read-only -v "$PWD/docs/samples:/scan:ro" "$IMAGE@$DIGEST")
+          [ "$("${run[@]}" --version)" = "qnsqy-cbom $VERSION" ]
+          "${run[@]}" scan /scan --quiet --format cyclonedx > found.json
+          image/amd64/qnsqy-cbom validate found.json
+      - name: state where it was made
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/quantumsequrity/qnsqy-cbom
+          subject-digest: ${{ steps.send.outputs.digest }}
+          push-to-registry: true
