@@ -29,3 +29,9 @@ regexes = [
   '''^Hippocratic-2\.1$''',
   '''^RSA-PKCS1-1\.5-2048$''',
 ]
+
+[[allowlists]]
+description = "The fingerprint of our signing key: it is public, see README.md"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^9518A984D8979C93434978AD596F6BE594A56AF6$''']
