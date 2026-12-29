@@ -13,7 +13,9 @@
 # its result. They have to come from the same commit and the same Rust, and are
 # packed here with the others. For a project on GitHub (RELEASE_HOMEPAGE) that
 # workflow states where it made them, and this script checks the statement with
-# gh. That folder may come while the others are built: before it packs them,
+# gh. Without such a project nobody can be asked, and the script stops, unless
+# RELEASE_MACOS_ORIGIN=unknown says that the programs are to be taken all the
+# same. That folder may come while the others are built: before it packs them,
 # this script waits for it, for two hours at most.
 #
 # The result is a folder with one archive per system, a package for Debian and
@@ -47,6 +49,12 @@ work="$root/out/build"
 cd "$root"
 
 fail() { echo "STOPPED: $*" >&2; exit 1; }
+
+# What the BUILD-INFO.txt of the programs for macOS says, anyone can write.
+stated() {
+  [ -z "$macos" ] || [ -n "$project" ] || [ "${RELEASE_MACOS_ORIGIN:-}" = unknown ] \
+    || fail "nobody can be asked where the programs for macOS were made: name the project on GitHub in RELEASE_HOMEPAGE, or set RELEASE_MACOS_ORIGIN=unknown to take them all the same"
+}
 
 name_of() {
   case "$1" in
@@ -86,6 +94,7 @@ if [ "${homepage:+1}" != "${downloads:+1}" ]; then fail "give both addresses, or
 if [ -n "$homepage" ] && [ -z "$macos" ]; then fail "set RELEASE_MACOS to the folder with the result of the workflow macos.yml"; fi
 project="${homepage#https://github.com/}"
 if [ "$project" = "$homepage" ]; then project=; fi
+stated
 if [ -n "$project" ]; then command -v gh > /dev/null || fail "gh is not installed: it checks where the programs for macOS were made"; fi
 python3 scripts/gen-licenses.py --check || fail "the licence file is old"
 
@@ -105,6 +114,7 @@ if [ -n "$macos" ]; then packed+=(aarch64-apple-darwin x86_64-apple-darwin); fi
 take_macos() { # <folder of a pass>...
   local line target folder made turns=720
   [ -n "$macos" ] || return 0
+  stated
   if [ ! -e "$macos" ]; then echo "waiting for the programs for macOS in $macos"; fi
   while [ ! -e "$macos" ]; do
     [ $((turns -= 1)) -gt 0 ] || fail "there is no folder $macos"
@@ -117,13 +127,12 @@ take_macos() { # <folder of a pass>...
     sed -n "s/^\([0-9a-f]\{64\}  $target\)\$/\1/p" "$macos/BUILD-INFO.txt" | (cd "$macos" && sha256sum --check --quiet --strict) \
       || fail "the program for $target does not have the sum in its BUILD-INFO.txt"
     [ "$(head -c 4 "$macos/$target" | od -An -tx1 | tr -d ' ')" = cffaedfe ] || fail "$target is no program for macOS"
-    # What BUILD-INFO.txt says, anyone can write.
     if [ -n "$project" ]; then
       made="$(gh attestation verify "$macos/$target" --repo "$project" --deny-self-hosted-runners \
-        --signer-workflow "$project/.github/workflows/macos.yml" \
-        --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest')" || made=
-      grep -qxF "$commit" <<< "$made" \
-        || fail "$project does not state that it made the program for $target from this commit"
+        --signer-workflow "$project/.github/workflows/macos.yml" --format json \
+        --jq '.[].verificationResult.signature.certificate | "\(.sourceRepositoryDigest) \(.sourceRepositoryRef)"')" || made=
+      grep -qxF "$commit refs/heads/main" <<< "$made" \
+        || fail "$project does not state that it made the program for $target from this commit on main"
     else
       echo "note: nobody states where the program for $target was made"
     fi

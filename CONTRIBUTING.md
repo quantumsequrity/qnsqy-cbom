@@ -46,7 +46,7 @@ cargo +nightly fuzz run readers -- -max_total_time=300
 
 ## Making a release
 
-`scripts/build-release.sh` builds the committed state for every system in `scripts/release-targets.txt`, two times, and stops when the two differ. It signs and publishes nothing. `scripts/sign-release.sh` is for a maintainer, by hand.
+`scripts/build-release.sh` builds the committed state for every system in `scripts/release-targets.txt`, two times, and stops when the two differ. The programs for macOS come from the workflow `macos.yml`, and the script takes them only when GitHub states that this workflow made them on `main` from the same commit. It signs and publishes nothing. `scripts/sign-release.sh` is for a maintainer, by hand.
 
 ## Adding a reader
 
