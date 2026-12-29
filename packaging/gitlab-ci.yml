@@ -1,14 +1,14 @@
 # A job for GitLab that writes the CBOM of a project. Copy it into the
-# .gitlab-ci.yml of your project, together with scripts/pipeline.sh, and set
-# the two values that stand empty. More in docs/PIPELINES.md.
+# .gitlab-ci.yml of your project, together with scripts/pipeline.sh. More in
+# docs/PIPELINES.md.
 cbom:
   stage: test
   image: debian:13-slim
   variables:
     # The archive for Linux of one fixed version, and its SHA-256 from the
     # signed list SHA256SUMS of that release.
-    CBOM_ARCHIVE: ""
-    CBOM_SHA256: ""
+    CBOM_ARCHIVE: "https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.0.0/qnsqy-cbom-1.0.0-linux-x86_64.tar.gz"
+    CBOM_SHA256: "9ef9a06ac8174795a8bfaea3457b003979c8e4ad8d5cd0ef0e019124f9df9c77"
     CBOM_PATHS: "."
     CBOM_OUTPUT: cbom.cdx.json
     CBOM_SARIF: cbom.sarif

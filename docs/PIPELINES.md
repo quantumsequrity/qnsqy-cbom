@@ -4,7 +4,7 @@ A pipeline can write the CBOM of every version of your software, show the findin
 
 One script does the work everywhere: [`scripts/pipeline.sh`](../scripts/pipeline.sh). It takes one fixed version of the program, compares it with the sum that you state before anything of it runs, and scans. The scan itself opens no network connection.
 
-You need two values from the release that you choose: the address of the archive `qnsqy-cbom-VERSION-linux-x86_64.tar.gz`, and its line in `SHA256SUMS`. Check the signature of that list once, by hand, and write both values into your pipeline. A new version is then a change that somebody has looked at. The archive can also lie in a store of your own: every example works with that address, and with a path.
+The examples hold the values of version 1.0.0 and work as they stand: copy, and go. For another version you need two values from [its release](https://github.com/quantumsequrity/qnsqy-cbom/releases): the address of the archive `qnsqy-cbom-VERSION-linux-x86_64.tar.gz`, and its line in `SHA256SUMS`. Check the signature of that list once, by hand, and write both values into your pipeline. A new version is then a change that somebody has looked at. The archive can also lie in a store of your own: every example works with that address, and with a path.
 
 ## Start with the state of today
 
@@ -28,7 +28,7 @@ With `--baseline cbom.baseline.json --fail-on high` the scan ends with 1 only fo
 
 ## GitHub
 
-`OWNER/REPOSITORY` and `COMMIT` stand for this repository and the full commit of the version, the other words in capitals for the two values above.
+Save this as `.github/workflows/cryptography.yml`. The action is named by the full commit of version 1.0.0, so that nobody can put other code in its place.
 
 ```yaml
 name: cryptography
@@ -46,10 +46,10 @@ jobs:
         with:
           persist-credentials: false
       - id: cbom
-        uses: OWNER/REPOSITORY@COMMIT
+        uses: quantumsequrity/qnsqy-cbom@7d85e805cb3682617b8ca659eef228acf6f5c475 # v1.0.0
         with:
-          archive: ADDRESS_OF_THE_ARCHIVE
-          sha256: SUM_OF_THE_ARCHIVE
+          archive: https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.0.0/qnsqy-cbom-1.0.0-linux-x86_64.tar.gz
+          sha256: 9ef9a06ac8174795a8bfaea3457b003979c8e4ad8d5cd0ef0e019124f9df9c77
           baseline: cbom.baseline.json
           fail-on: high
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -68,7 +68,7 @@ The page "Code scanning" exists for public repositories, and for private ones wi
 
 ## GitLab
 
-Copy [`packaging/gitlab-ci.yml`](../packaging/gitlab-ci.yml) into the `.gitlab-ci.yml` of your project, and `scripts/pipeline.sh` into its folder `scripts`. Set `CBOM_ARCHIVE` and `CBOM_SHA256`. The CBOM, the findings as SARIF and a report for people are kept with the job.
+Copy [`packaging/gitlab-ci.yml`](../packaging/gitlab-ci.yml) into the `.gitlab-ci.yml` of your project, and `scripts/pipeline.sh` into its folder `scripts`. `CBOM_ARCHIVE` and `CBOM_SHA256` name version 1.0.0 there. The CBOM, the findings as SARIF and a report for people are kept with the job.
 
 GitLab shows the findings in its own pages when the job ends without an error. So `CBOM_FAIL_ON` stands empty in the template. A second job with `CBOM_FAIL_ON: high` can stop the pipeline.
 
@@ -78,8 +78,8 @@ GitLab shows the findings in its own pages when the job ends without an error. S
 pipeline {
   agent { label 'linux' }
   environment {
-    CBOM_ARCHIVE = 'ADDRESS_OF_THE_ARCHIVE'
-    CBOM_SHA256 = 'SUM_OF_THE_ARCHIVE'
+    CBOM_ARCHIVE = 'https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.0.0/qnsqy-cbom-1.0.0-linux-x86_64.tar.gz'
+    CBOM_SHA256 = '9ef9a06ac8174795a8bfaea3457b003979c8e4ad8d5cd0ef0e019124f9df9c77'
     CBOM_OUTPUT = 'cbom.cdx.json'
     CBOM_HTML = 'cbom.html'
     CBOM_BASELINE = 'cbom.baseline.json'
@@ -98,10 +98,10 @@ pipeline {
 
 ## Any other system, or a plain shell
 
-<!-- not run: it needs the archive of a release -->
+<!-- not run: it fetches the archive of a release -->
 ```sh
-CBOM_ARCHIVE=./qnsqy-cbom-VERSION-linux-x86_64.tar.gz \
-CBOM_SHA256=SUM_OF_THE_ARCHIVE \
+CBOM_ARCHIVE=https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.0.0/qnsqy-cbom-1.0.0-linux-x86_64.tar.gz \
+CBOM_SHA256=9ef9a06ac8174795a8bfaea3457b003979c8e4ad8d5cd0ef0e019124f9df9c77 \
 CBOM_PATHS=src \
 CBOM_FAIL_ON=high \
 bash scripts/pipeline.sh

@@ -9,13 +9,21 @@
 
 **Find out where classical cryptography is being used in your systems, and what to use instead.**
 
+[![tests](https://github.com/quantumsequrity/qnsqy-cbom/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/quantumsequrity/qnsqy-cbom/actions/workflows/tests.yml) [![release](https://img.shields.io/github/v/release/quantumsequrity/qnsqy-cbom?color=ff6b00)](https://github.com/quantumsequrity/qnsqy-cbom/releases/latest) [![npm](https://img.shields.io/npm/v/qnsqy-cbom?color=ff6b00)](https://www.npmjs.com/package/qnsqy-cbom) [![licence](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+
 [Install](#install) · [First scan](#first-scan) · [Features](docs/FEATURES.md) · [Guide](docs/GUIDE.md) · [AI agents](docs/AI-AGENTS.md) · [Ranking](docs/RANKING.md) · [Demo](https://youtu.be/dsNMxrIkYzo)
 
 </div>
 
-[![Watch the demo of qnsqy-cbom on YouTube](docs/images/demo.jpg)](https://youtu.be/dsNMxrIkYzo)
+Try it on the folder that you are in. With Node.js on Linux it takes one line, and nothing has to be set up:
 
-[Watch the demo on YouTube](https://youtu.be/dsNMxrIkYzo): seven minutes, every command shown.
+```sh
+npx qnsqy-cbom scan .
+```
+
+On macOS and Windows the same scan runs [with Docker or Podman](#install). The scan works fully offline and sends nothing.
+
+![A first scan: one command lists the certificates, keys and algorithms of a small server, a second one writes the report as a web page, with the file, the reason and what to use instead for each finding](docs/images/first-scan.gif)
 
 Organizations need to migrate from classical to post-quantum cryptography using NIST standardized algorithms. To migrate, you first need to know which cryptography you use, and where. qnsqy-cbom scans a server, the folder of a database, an archive, a container image or program code, and writes that list: a **Cryptography Bill of Materials (CBOM)**.
 
@@ -179,6 +187,12 @@ Exposed to harvest now, decrypt later (5)
 ```
 
 Each finding has the same four parts: how serious it is, the file and the line, the reason, and after `Do:` what to use instead.
+
+**The demo:** [seven minutes on YouTube](https://youtu.be/dsNMxrIkYzo), with every command shown.
+
+[![Watch the demo of qnsqy-cbom on YouTube](docs/images/demo.jpg)](https://youtu.be/dsNMxrIkYzo)
+
+Did the scan show you something that you did not know about? A star on this page helps others to find the tool.
 
 ## Step by step
 
