@@ -142,6 +142,14 @@ ok "a scan with a summary" "$(is "$(run CBOM_PROGRAM="$program" CBOM_SUMMARY="$w
 grep -q '^# Cryptography inventory' "$work/summary.md"; ok "the summary holds the report" $?
 ok "a summary that is too long is cut" "$(is "$(run CBOM_PROGRAM="$program" CBOM_SUMMARY="$work/short.md" CBOM_SUMMARY_BYTES=700)" 0)"
 [ "$(wc -c < "$work/short.md")" -le 900 ] && grep -q 'The report goes on in the CBOM' "$work/short.md"; ok "and says so" $?
+# A summary that cannot be written does not hide what the scan has found.
+mkdir "$work/a folder"
+ok "a summary that cannot be written is an error" "$(is "$(run CBOM_PROGRAM="$program" CBOM_SUMMARY="$work/a folder")" 5)"
+ok "and it says which one" "$(says "could not be added to $work/a folder")"
+printf '\3757zXZ\0' > left.xz
+ok "what the scan says counts more than that" "$(is "$(run CBOM_PROGRAM="$program" CBOM_SUMMARY="$work/a folder" \
+  CBOM_STRICT=1)" 3)"
+rm left.xz
 # A variable that the pipeline has for itself.
 mkdir kept
 echo precious > kept/work.txt

@@ -369,35 +369,52 @@ pub(crate) const SELF_SIGNED_BY: &str = "x509.selfSignedBy";
 /// The value when the signature was tried with the key.
 pub(crate) const BY_THE_SIGNATURE: &str = "signature";
 
-/// Whether these bytes are the DER of a digest (`DigestInfo` of RFC 8017,
-/// section 9.2) of this hash and nothing else: `SEQUENCE { SEQUENCE { OID,
-/// NULL }, OCTET STRING }`, the NULL also left out. Every length is short and
-/// has to fit. Whoever looks away from one of these points takes a number that
-/// somebody without the key has made.
-fn is_digest_info(bytes: &[u8], hash: HashAlg) -> bool {
+/// The digest in these bytes, when they are the DER of a digest (`DigestInfo`
+/// of RFC 8017, section 9.2) of this hash and nothing else: `SEQUENCE {
+/// SEQUENCE { OID, NULL }, OCTET STRING }`, the NULL also left out. Every
+/// length is short and has to fit. Whoever looks away from one of these points
+/// takes a number that somebody without the key has made.
+fn digest_info(bytes: &[u8], hash: HashAlg) -> Option<&[u8]> {
     let [0x30, whole, 0x30, first, rest @ ..] = bytes else {
-        return false;
+        return None;
     };
-    let Some((algorithm, digest)) = rest.split_at_checked(usize::from(*first)) else {
-        return false;
-    };
+    let (algorithm, digest) = rest.split_at_checked(usize::from(*first))?;
     let algorithm = algorithm.strip_suffix(&[0x05, 0]).unwrap_or(algorithm);
     let ([0x06, long, oid @ ..], [0x04, size, digest @ ..]) = (algorithm, digest) else {
-        return false;
+        return None;
     };
-    usize::from(*whole) == rest.len() + 2
+    let fits = usize::from(*whole) == rest.len() + 2
         && usize::from(*long) == oid.len()
         && usize::from(*size) == digest.len()
         && u32::from(*size) * 8 == hash.output_bits()
-        && ber::oid_to_string(oid).and_then(|oid| oids::hash(&oid)) == Some(hash)
+        && ber::oid_to_string(oid).and_then(|oid| oids::hash(&oid)) == Some(hash);
+    fits.then_some(digest)
+}
+
+/// The digest of these bytes, by the hashes that certificates are signed with.
+/// `None` for one that this tool does not compute.
+fn digest_of(bytes: &[u8], hash: HashAlg) -> Option<Vec<u8>> {
+    use sha2::Digest;
+    Some(match hash {
+        HashAlg::Md2 => md2::Md2::digest(bytes).to_vec(),
+        HashAlg::Md5 => md5::Md5::digest(bytes).to_vec(),
+        HashAlg::Sha1 => sha1::Sha1::digest(bytes).to_vec(),
+        HashAlg::Sha224 => sha2::Sha224::digest(bytes).to_vec(),
+        HashAlg::Sha256 => sha2::Sha256::digest(bytes).to_vec(),
+        HashAlg::Sha384 => sha2::Sha384::digest(bytes).to_vec(),
+        HashAlg::Sha512 => sha2::Sha512::digest(bytes).to_vec(),
+        HashAlg::Sha512_224 => sha2::Sha512_224::digest(bytes).to_vec(),
+        HashAlg::Sha512_256 => sha2::Sha512_256::digest(bytes).to_vec(),
+        _ => return None,
+    })
 }
 
 /// Whether the key that a certificate carries has made the signature on it.
 /// The right RSA key turns a signature of PKCS #1 v1.5 into the block of RFC
-/// 8017, section 9.2: `00 01 FF ... FF 00` and the DER of the digest up to its
-/// end. Another key gives a number without a form. `None` when this cannot be
-/// tried: another kind of signature, or numbers that are too large. Whether
-/// the digest is that of the certificate is not looked at.
+/// 8017, section 9.2: `00 01 FF ... FF 00` and the DER of the digest of the
+/// certificate up to its end. Another key gives a number without a form.
+/// `None` when this cannot be tried: another kind of signature, numbers that
+/// are too large, or a hash that this tool does not compute, such as MD4.
 fn made_with_own_key(cert: &X509Certificate<'_>, signature: &AlgorithmSpec) -> Option<bool> {
     if signature.rsa_scheme != Some(RsaScheme::Pkcs1v15Signature) {
         return None;
@@ -426,6 +443,11 @@ fn made_with_own_key(cert: &X509Certificate<'_>, signature: &AlgorithmSpec) -> O
         return None;
     }
     let exponent = e.iter().fold(0, |all, byte| (all << 8) | u32::from(*byte));
+    // The exponent of a valid key is at least 3 (RFC 8017, section 3.1). With 1
+    // the signature is the block itself, and anybody can write it.
+    if exponent < 3 {
+        return Some(false);
+    }
     let block = prime::power_modulo(&made, exponent, &n)?;
     let digest = block.strip_prefix(&[0, 1]).and_then(|rest| {
         let filled = rest.iter().take_while(|byte| **byte == 0xff).count();
@@ -434,7 +456,10 @@ fn made_with_own_key(cert: &X509Certificate<'_>, signature: &AlgorithmSpec) -> O
             .flatten()?
             .strip_prefix(&[0])
     });
-    Some(digest.is_some_and(|digest| is_digest_info(digest, hash)))
+    let Some(digest) = digest.and_then(|digest| digest_info(digest, hash)) else {
+        return Some(false);
+    };
+    digest_of(cert.tbs_certificate.as_ref(), hash).map(|own| own == digest)
 }
 
 /// Add an X.509 certificate to the result. Returns its identifier, or
@@ -1310,24 +1335,33 @@ pub(super) mod tests {
         assert_eq!(confidentiality.as_deref(), Some("false"));
     }
 
+    /// A certificate that OpenSSL has signed with its own key and SHA-1, without
+    /// identifiers of keys.
+    const SHA1: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBBQUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
+         dDAgFw0yNjEyMjkxMTU4NDNaGA8yMDUxMDgyMDExNTg0M1owFDESMBAGA1UEAwwJcm9v\
+         dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
+         sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMT\
+         MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQUFAANBAF2iUs7AQ54Ms+ijsMfS\
+         M9eyhnJQD9xl/eoa6/ATX6xRi64n3p9STTsqem9uWWzASErut6A6pepBJcdHSRFBCVA=";
+
     #[test]
     fn an_rsa_signature_shows_which_key_has_made_it() {
-        // Three certificates of one key and one name, made with OpenSSL:
-        // signed with that key (MD5, and SHA-1) and without identifiers of
-        // keys, and signed with another key (SHA-1) while the identifiers
-        // say that it was its own.
+        // Two more of the same name and key: signed with that key and MD5, and
+        // signed with another key (SHA-1) while the identifiers say that it
+        // was its own. And one like the first, of another key, with MD2 as the
+        // roots of the 1990s have it.
         const MD5: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBBAUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
              dDAgFw0yNjEyMjkxMTU4MjZaGA8yMDUxMDgyMDExNTgyNlowFDESMBAGA1UEAwwJcm9v\
              dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
              sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMT\
              MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQQFAANBALvZo+4UPoGt5NBYckYJ\
              ZAvgM9JzbjNcduxEvVJj2qqcr50DsEqp40zwMJoM4s8CzbCNvDEHoP5mEIx1eMdeRoA=";
-        const SHA1: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBBQUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
-             dDAgFw0yNjEyMjkxMTU4NDNaGA8yMDUxMDgyMDExNTg0M1owFDESMBAGA1UEAwwJcm9v\
-             dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
-             sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMT\
-             MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQUFAANBAF2iUs7AQ54Ms+ijsMfS\
-             M9eyhnJQD9xl/eoa6/ATX6xRi64n3p9STTsqem9uWWzASErut6A6pepBJcdHSRFBCVA=";
+        const MD2: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBAgUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
+             dDAgFw0yNjEyMjkxNjA2MzhaGA8yMDUxMDgyMDE2MDYzOFowFDESMBAGA1UEAwwJcm9v\
+             dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANLIsDWh5JUWAURaGBDsIN+ccjO4\
+             mfj42Jyw2PiXnOHf8pn91CCiTT/P3uPC5X1wvxwt73/0ZhWVDlYxCndPZQ8CAwEAAaMT\
+             MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQIFAANBAHaISm27tGjwvzDmDxmK\
+             Nre+X0VNUFIQTkEO993hs6jHkiLyH3MXMsKEh9JOoLKvFFbrDdI3lMoSFMDjzMkuSc0=";
         const BY_ANOTHER: &str =
             "MIIBPDCB56ADAgECAgECMA0GCSqGSIb3DQEBBQUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
              dDAgFw0yNjEyMjkxMTU4NDNaGA8yMDUxMDgyMDExNTg0M1owFDESMBAGA1UEAwwJcm9v\
@@ -1336,11 +1370,12 @@ pub(super) mod tests {
              MCAwDQYDVR0OBAYEBAECAwQwDwYDVR0jBAgwBoAEAQIDBDANBgkqhkiG9w0BAQUFAANB\
              ABMLR+BSa1HcBxDALb/yA6UEBCOpJcZOHdsJhuZpUFbUJDnjIb4Q5j0CltmMxy5nwwbY\
              Ilikcde2RldJ2qzu60g=";
-        let said = |text: &str| {
-            let der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, text).unwrap();
+        let der_of =
+            |text: &str| base64::Engine::decode(&base64::prelude::BASE64_STANDARD, text).unwrap();
+        let said_of = |der: &[u8]| {
             let mut found = Found::new();
             let occurrence = Occurrence::at("c.der");
-            certificate(&der, "X.509 (DER)", "der", 0, 8, &occurrence, &mut found).unwrap();
+            certificate(der, "X.509 (DER)", "der", 0, 8, &occurrence, &mut found).unwrap();
             let is_one = |a: &&Asset| matches!(a.kind, AssetKind::Certificate(_));
             let cert = found.assets.iter().find(is_one).unwrap();
             let AssetKind::Certificate(c) = &cert.kind else {
@@ -1359,9 +1394,19 @@ pub(super) mod tests {
                 signature.name.contains("512"),
             )
         };
+        let said = |text: &str| said_of(&der_of(text));
         assert_eq!(said(MD5), ("true".to_string(), true));
+        assert_eq!(said(MD2), ("true".to_string(), true));
         assert_eq!(said(SHA1), ("true".to_string(), true));
         assert_eq!(said(BY_ANOTHER), ("false".to_string(), false));
+        // Changed after it was signed, here its serial number: the key has made
+        // this signature, and not for this certificate.
+        for text in [MD5, SHA1, MD2] {
+            let mut der = der_of(text);
+            let serial = der.windows(4).position(|part| part == [2, 1, 1, 0x30]);
+            der[serial.unwrap() + 2] = 7;
+            assert_eq!(said_of(&der), ("false".to_string(), false));
+        }
         // The same key under an older name (2.5.8.1.1, X.509), which is not
         // read: nothing is said of who has signed.
         let mut der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, SHA1).unwrap();
@@ -1382,8 +1427,51 @@ pub(super) mod tests {
         }
     }
 
+    /// With the exponent 1 a signature is its own block, and anybody makes one
+    /// that fits.
+    #[test]
+    fn a_key_with_the_exponent_one_has_signed_nothing() {
+        use sha1::Digest;
+        let mut der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, SHA1).unwrap();
+        let exponent = der.windows(5).position(|part| part == [2, 3, 1, 0, 1]);
+        let exponent = exponent.unwrap();
+        der.splice(exponent..exponent + 5, [2, 1, 1]);
+        // It is two bytes shorter, and so is everything around it: the
+        // certificate, what is signed, the public key, its bits and its numbers.
+        let numbers = exponent - 67;
+        assert_eq!(der[numbers - 22..numbers - 19], [0x30, 0x5c, 0x30]);
+        assert_eq!(
+            der[numbers - 5..numbers + 1],
+            [0x03, 0x4b, 0, 0x30, 0x48, 2]
+        );
+        for length in [3, 6, numbers - 21, numbers - 4, numbers - 1] {
+            der[length] -= 2;
+        }
+        // What is signed goes up to 82 bytes before the end: the name of the
+        // algorithm, and a signature of 64 bytes.
+        let (signed, end) = (4..der.len() - 82, der.len() - 64);
+        let digest = sha1::Sha1::digest(&der[signed]);
+        let block = [
+            &[0, 1][..],
+            &[0xff; 26],
+            &[
+                0, 0x30, 0x21, 0x30, 9, 6, 5, 0x2b, 0x0e, 3, 2, 0x1a, 5, 0, 4, 0x14,
+            ],
+            &digest,
+        ]
+        .concat();
+        der.splice(end.., block);
+        let mut found = Found::new();
+        let occurrence = Occurrence::at("c.der");
+        certificate(&der, "X.509 (DER)", "der", 0, 8, &occurrence, &mut found).unwrap();
+        let is_one = |a: &&Asset| matches!(a.kind, AssetKind::Certificate(_));
+        let cert = found.assets.iter().find(is_one).unwrap();
+        assert_eq!(cert.properties["x509.selfSigned"], "false");
+    }
+
     #[test]
     fn only_the_whole_digest_and_nothing_else_is_the_block_of_a_signature() {
+        let is_info = |bytes: &[u8], hash| digest_info(bytes, hash).is_some();
         let md5 = [
             &[0x30, 0x20, 0x30, 0x0c, 0x06, 0x08][..],
             &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05],
@@ -1391,28 +1479,28 @@ pub(super) mod tests {
             &[7; 16],
         ]
         .concat();
-        assert!(is_digest_info(&md5, HashAlg::Md5));
+        assert!(is_info(&md5, HashAlg::Md5));
         // Some programs leave the NULL out.
         let mut short = md5.clone();
         short.drain(14..16);
         short[1] = 0x1e;
         short[3] = 0x0a;
-        assert!(is_digest_info(&short, HashAlg::Md5));
+        assert!(is_info(&short, HashAlg::Md5));
         // Another hash than the certificate names, a digest of another length,
         // bytes after it, a length written in a longer way, and a sequence
         // that is filled with anything, as somebody without the key makes it.
-        assert!(!is_digest_info(&md5, HashAlg::Sha1));
-        assert!(!is_digest_info(md5.get(..33).unwrap(), HashAlg::Md5));
-        assert!(!is_digest_info(&[&md5[..], &[0]].concat(), HashAlg::Md5));
+        assert!(!is_info(&md5, HashAlg::Sha1));
+        assert!(!is_info(md5.get(..33).unwrap(), HashAlg::Md5));
+        assert!(!is_info(&[&md5[..], &[0]].concat(), HashAlg::Md5));
         let mut long = md5.clone();
         long.splice(1..2, [0x81, 0x20]);
-        assert!(!is_digest_info(&long, HashAlg::Md5));
+        assert!(!is_info(&long, HashAlg::Md5));
         let mut filled = md5.clone();
         filled[1] = 0x40;
         filled.extend([9; 32]);
-        assert!(!is_digest_info(&filled, HashAlg::Md5));
+        assert!(!is_info(&filled, HashAlg::Md5));
         for end in 0..md5.len() {
-            assert!(!is_digest_info(&md5[..end], HashAlg::Md5), "{end}");
+            assert!(!is_info(&md5[..end], HashAlg::Md5), "{end}");
         }
     }
 

@@ -13,14 +13,76 @@ use crate::limits::{hit, Limits};
 use crate::model::{Asset, Inventory, Relation, ScanFacts, Unread};
 use crate::readers::{self, x509::rfc3339, Ctx};
 use crate::walk::{self, WalkOptions, IGNORE_FILE};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
+use std::hash::{BuildHasher, RandomState};
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// The largest ignore file read.
 const MAX_IGNORE_FILE: u64 = 1024 * 1024;
+
+/// How many finds are held for each entry that a scan may keep. The same thing
+/// is found in many places, and equal finds are put together later.
+const HELD_FOR_AN_ENTRY: usize = 10;
+
+/// What there is room for in the result of a scan. Many files that each hold a
+/// little could fill the memory together.
+struct Room {
+    /// The most different entries
+    most: usize,
+    /// The different entries so far, each as a hash of its identifier
+    known: HashSet<u64>,
+    hasher: RandomState,
+    /// Set when there was no room for a find. The scan ends then
+    full: Arc<AtomicBool>,
+    /// Set when a find was left out here or in a file with too many, so that
+    /// one that was kept may point at it
+    gaps: bool,
+}
+
+impl Room {
+    fn new(most: usize) -> Self {
+        Self {
+            most,
+            known: HashSet::new(),
+            hasher: RandomState::new(),
+            full: Arc::default(),
+            gaps: false,
+        }
+    }
+
+    /// The most finds that are held at one time.
+    fn most_held(&self) -> usize {
+        self.most.saturating_mul(HELD_FOR_AN_ENTRY)
+    }
+
+    /// Leave out of the finds of one file what there is no room for. So many
+    /// are `held` already. Returns whether there was room for all.
+    fn fit(&mut self, held: usize, assets: &mut Vec<Asset>, relations: &mut Vec<Relation>) -> bool {
+        let all = assets.len() + relations.len();
+        let mut left = self.most_held().saturating_sub(held);
+        assets.retain(|asset| {
+            let id = self.hasher.hash_one(&asset.bom_ref);
+            let fits = left > 0 && (self.known.len() < self.most || self.known.contains(&id));
+            if fits {
+                self.known.insert(id);
+                left -= 1;
+            }
+            fits
+        });
+        relations.truncate(left);
+        let whole = assets.len() + relations.len() == all;
+        if !whole {
+            self.full.store(true, Ordering::Relaxed);
+            self.gaps = true;
+        }
+        whole
+    }
+}
 
 /// What is already recorded of one file, so that the readers and the archive
 /// reader do not count it twice.
@@ -35,6 +97,7 @@ struct Gathered<'a> {
     facts: &'a mut ScanFacts,
     assets: &'a mut Vec<Asset>,
     relations: &'a mut Vec<Relation>,
+    room: &'a mut Room,
     unreadable_cap: usize,
 }
 
@@ -50,7 +113,7 @@ impl Gathered<'_> {
         let _ = cx.limits.watch.ends(Some(self.facts.files_examined));
         let outcome = catch_unwind(AssertUnwindSafe(|| readers::read_file(view, cx)));
         match outcome {
-            Ok((found, error)) => {
+            Ok((mut found, error)) => {
                 if let Some(e) = error {
                     self.unreadable(&location, &e, &mut recorded);
                 }
@@ -97,8 +160,14 @@ impl Gathered<'_> {
                     let count = kinds.entry(kind.to_string()).or_insert(0);
                     *count = count.saturating_add(1);
                 }
-                self.assets.extend(found.assets);
-                self.relations.extend(found.relations);
+                let held = self.assets.len() + self.relations.len();
+                self.room.gaps |= found.cut;
+                if !self.room.fit(held, &mut found.assets, &mut found.relations) {
+                    self.facts.limits_hit.insert(hit::ENTRIES.to_string());
+                    self.partly_read(&location, &mut recorded);
+                }
+                self.assets.append(&mut found.assets);
+                self.relations.append(&mut found.relations);
                 // An archive or a disk image of a kind this tool does not open
                 // is counted: what is inside it was not examined. One that the
                 // deep search looks through is not, when that was asked for.
@@ -270,9 +339,9 @@ impl Inside<'_, '_, '_> {
         budget: &mut Budget,
         recorded: Recorded,
     ) {
-        use archive::Kind::{Compress, Gzip, Tar, Zstandard};
-        // A packed tar file is one archive, not two.
-        let packed = matches!(self.kind, Gzip | Zstandard | Compress) && kind == Tar;
+        use archive::Kind::{Compress, Cpio, Gzip, Tar, Zstandard};
+        // A packed tar or cpio file is one archive, not two.
+        let packed = matches!(self.kind, Gzip | Zstandard | Compress) && matches!(kind, Tar | Cpio);
         let depth = self.depth + u32::from(!packed);
         let first = self.gathered.assets.len();
         let child = self
@@ -344,8 +413,10 @@ impl archive::Visitor for Inside<'_, '_, '_> {
             self.layer = Some(images::Layer::default());
         }
         let location = format!("{}!/{name}", self.outer);
+        let held = budget.hold(content.len() as u64, self.cx.limits);
         let inner = FileView::from_bytes(&location, content, self.cx.limits);
         self.examine(name, inner, budget);
+        budget.large = budget.large.saturating_add(held);
     }
 
     fn placed(&mut self, name: &str, content: Rc<dyn ReadAt>, budget: &mut Budget) {
@@ -410,8 +481,8 @@ impl archive::Visitor for Inside<'_, '_, '_> {
             }
             return true;
         }
-        use archive::Kind::{Gzip, Tar, Zstandard};
-        let Some(kind @ (Tar | Gzip | Zstandard)) = archive::kind(&start) else {
+        use archive::Kind::{Cpio, Gzip, Tar, Zstandard};
+        let Some(kind @ (Tar | Cpio | Gzip | Zstandard)) = archive::kind(&start) else {
             return false;
         };
         let facts = &mut self.gathered.facts;
@@ -595,6 +666,26 @@ pub fn running_system(options: &ScanOptions) -> Inventory {
     inventory
 }
 
+/// Put the finds that were held into the inventory, where equal ones become one
+/// entry. What says which system a folder holds is kept apart.
+fn put_together(
+    inventory: &mut Inventory,
+    systems: &mut Vec<Asset>,
+    assets: &mut Vec<Asset>,
+    relations: &mut Vec<Relation>,
+) {
+    for asset in assets.drain(..) {
+        if system::is_mark(&asset) {
+            systems.push(asset);
+        } else {
+            inventory.insert(asset);
+        }
+    }
+    for relation in relations.drain(..) {
+        inventory.relate(relation);
+    }
+}
+
 /// Like [`scan`], added to what is known already (see `running_system`). With
 /// that there need not be a root.
 ///
@@ -609,7 +700,14 @@ pub fn scan_with(
     if roots.is_empty() && known.is_none() {
         return Err(Error::Usage("no path to scan was given".to_string()));
     }
-    let limits = &options.limits;
+    let mut room = Room::new(options.limits.max_entries);
+    // Asked by the walk and by the archives before each file.
+    let full = Arc::clone(&room.full);
+    let watch = options.limits.watch.or_when(full, hit::ENTRIES);
+    let limits = &Limits {
+        watch,
+        ..options.limits.clone()
+    };
     let mut inventory = known.unwrap_or_else(|| Inventory::new(limits.max_occurrences));
     let known_roots = std::mem::take(&mut inventory.scan.roots);
     inventory.scan.started = rfc3339(options.now_unix).unwrap_or_default();
@@ -678,11 +776,12 @@ pub fn scan_with(
         let mut relations = Vec::new();
         let mut folders = images::Folders::default();
         let unreadable_cap = limits.max_unreadable_listed;
+        let mut scan_facts = std::mem::take(&mut inventory.scan);
         walk::walk(
             root,
             &walk_options,
             limits,
-            &mut inventory.scan,
+            &mut scan_facts,
             &mut |entry, facts| {
                 let location = if many {
                     if entry.rel == label.rsplit('/').next().unwrap_or(&label) && !root.is_dir() {
@@ -724,6 +823,7 @@ pub fn scan_with(
                     facts,
                     assets: &mut assets,
                     relations: &mut relations,
+                    room: &mut room,
                     unreadable_cap,
                 };
                 if system::is_place(&entry.rel) {
@@ -748,22 +848,20 @@ pub fn scan_with(
                 }
                 gathered.facts.bytes_read =
                     gathered.facts.bytes_read.saturating_add(view.bytes_read());
+                if folders.is_empty() && assets.len() + relations.len() > room.most_held() / 2 {
+                    put_together(&mut inventory, &mut systems, &mut assets, &mut relations);
+                }
                 true
             },
         )?;
+        inventory.scan = scan_facts;
         for list in folders.finish(&mut assets) {
             inventory.scan.add_partly_read(&list, unreadable_cap);
         }
-        for asset in assets {
-            if system::is_mark(&asset) {
-                systems.push(asset);
-            } else {
-                inventory.insert(asset);
-            }
-        }
-        for relation in relations {
-            inventory.relate(relation);
-        }
+        put_together(&mut inventory, &mut systems, &mut assets, &mut relations);
+    }
+    if room.gaps {
+        inventory.forget_missing();
     }
     inventory.finish();
     inventory.scan.systems = system::collect(systems);
@@ -799,12 +897,17 @@ mod tests {
 
     /// An OpenSSH public key line whose key bytes are filler.
     fn key_line() -> String {
+        key_of(0x33)
+    }
+
+    /// The same with another filler: another key for each.
+    fn key_of(filler: u8) -> String {
         use base64::Engine;
         let mut blob = Vec::new();
         blob.extend(11u32.to_be_bytes());
         blob.extend(b"ssh-ed25519");
         blob.extend(32u32.to_be_bytes());
-        blob.extend([0x33u8; 32]);
+        blob.extend([filler; 32]);
         format!(
             "ssh-ed25519 {} test@host\n",
             base64::engine::general_purpose::STANDARD.encode(blob)
@@ -1213,10 +1316,164 @@ mod tests {
         for most in [20_000, 1_000_000] {
             let mut options = options();
             options.limits.archive_max_entry_bytes = most;
+            options.limits.archive_max_large_bytes = most;
             let inv = scan(&[dir.path().to_path_buf()], &options).unwrap();
             assert_eq!(inv.scan.not_opened["ISO 9660 disk image"], 4, "{most}");
             assert!(inv.scan.is_cut_short());
         }
+    }
+
+    /// Limits so small that nearly everything is larger than what is held as a
+    /// rule, with room for `large` bytes of it.
+    fn narrow(large: u64) -> ScanOptions {
+        let mut options = options();
+        options.limits.max_file_bytes = 1_000;
+        options.limits.archive_max_entry_bytes = 1_000;
+        options.limits.archive_max_large_bytes = large;
+        options
+    }
+
+    /// Also where a package, or what is in it, is too large to be held as a
+    /// rule, on disk and in another archive.
+    #[test]
+    fn a_package_is_opened_whatever_its_size() {
+        use crate::archive::testing::{debian, filler, gzip, tar, zstandard};
+        use crate::archive::{cpio_file, rpm_package};
+        let (key, tool) = (key_line(), filler(12_000));
+        let files = [
+            ("usr/bin/tool", tool.as_slice()),
+            ("etc/ssh/id.pub", key.as_bytes()),
+        ];
+        let (cpio, all) = (cpio_file(&files), tar(&files));
+        let control = gzip(None, &tar(&[("control", b"Package: filler\n")]));
+        let start = [cpio_file(&files[..1]), vec![0; 512], gzip(None, &cpio)].concat();
+        for (name, data) in [
+            ("a.rpm", rpm_package(&gzip(None, &cpio))),
+            ("b.rpm", rpm_package(&zstandard(&cpio))),
+            (
+                "a.deb",
+                debian(&[
+                    ("control.tar.gz", &control),
+                    ("data.tar.gz", &gzip(None, &all)),
+                ]),
+            ),
+            (
+                "b.deb",
+                debian(&[
+                    ("control.tar.gz", &control),
+                    ("data.tar.zst", &zstandard(&all)),
+                ]),
+            ),
+            ("c.deb", debian(&[("data.tar", &all), ("_gpgorigin", b"x")])),
+            ("a.cpio", cpio),
+            ("initrd.img", start),
+        ] {
+            let outer = tar(&[(name, &data)]);
+            for (on_disk, content) in [
+                (name, data.clone()),
+                ("outer.tar.gz", gzip(None, &outer)),
+                ("outer.tar", outer),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                std::fs::write(dir.path().join(on_disk), content).unwrap();
+                let held = scan(&[dir.path().to_path_buf()], &options()).unwrap();
+                assert_eq!(places(&held).len(), 1, "{name} in {on_disk}");
+                assert!(places(&held)[0].ends_with("!/etc/ssh/id.pub"));
+                assert!(!held.scan.is_incomplete(), "{name} in {on_disk}");
+                let passed = scan(&[dir.path().to_path_buf()], &narrow(60_000)).unwrap();
+                assert_eq!(places(&held), places(&passed), "{name} in {on_disk}");
+                assert_eq!(held.scan.files_examined, passed.scan.files_examined);
+                assert!(!passed.scan.is_incomplete(), "{:?}", passed.scan);
+            }
+        }
+    }
+
+    /// The tables of a program are read where they stand, also in one that is
+    /// larger than what is held as a rule: in an archive as beside it.
+    #[test]
+    fn a_large_program_in_an_archive_is_read_like_one_on_disk() {
+        use crate::archive::testing::{debian, gzip, tar, zip_deflated, zip_stored, zstandard};
+        use crate::archive::{cpio_file, rpm_package};
+        let program = crate::readers::program::calling(&["MD5_Init", "EVP_aes_256_gcm"]);
+        assert!(program.len() > 8_000);
+        let file = [("usr/bin/tool", program.as_slice())];
+        let (all, java) = (tar(&file), zip_stored(&file));
+        // A layer whose parts are packed one by one, so that each can be
+        // fetched alone (eStargz).
+        let parts: Vec<u8> = all
+            .chunks(3_000)
+            .flat_map(|part| gzip(None, part))
+            .collect();
+        let package = |file: &[(&str, &[u8])]| rpm_package(&gzip(None, &cpio_file(file)));
+        for (name, content) in [
+            ("tool", program.clone()),
+            ("tool.gz", gzip(None, &program)),
+            ("tool.zst", zstandard(&program)),
+            ("a.tar", all.clone()),
+            ("a.tar.gz", gzip(None, &all)),
+            ("parts.tar.gz", parts.clone()),
+            ("a.tar.zst", zstandard(&all)),
+            ("a.jar", java.clone()),
+            ("b.jar", zip_deflated(&file)),
+            ("a.rpm", package(&file)),
+            ("java.rpm", package(&[("usr/share/java/app.jar", &java)])),
+            (
+                "a.deb",
+                debian(&[
+                    ("control.tar", &tar(&[("md5sums", b"")])),
+                    ("data.tar", &all),
+                ]),
+            ),
+            ("image.tar", tar(&[("blobs/sha256/one", &parts)])),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join(name), content).unwrap();
+            let inv = scan(&[dir.path().to_path_buf()], &narrow(60_000)).unwrap();
+            let mut names: Vec<&str> = inv
+                .assets()
+                .filter(|asset| matches!(asset.kind, crate::model::AssetKind::Algorithm(_)))
+                .map(|asset| asset.name.as_str())
+                .collect();
+            names.sort_unstable();
+            assert_eq!(names, ["AES-256-GCM", "MD5"], "{name}");
+            assert!(!inv.scan.is_incomplete(), "{name}: {:?}", inv.scan);
+        }
+    }
+
+    /// What is held at one time has a bound, with the archives around it.
+    #[test]
+    fn archives_inside_one_another_share_the_room_for_large_files() {
+        use crate::archive::testing::{tar, zip_stored};
+        let lines = |length: usize| {
+            let mut text = key_line();
+            text.push('\n');
+            while text.len() < length {
+                text.push_str("# a line that says nothing\n");
+            }
+            text.into_bytes()
+        };
+        let inner = zip_stored(&[("authorized_keys", &lines(25_000))]);
+        let outer = tar(&[("one.zip", &inner), ("authorized_keys", &lines(45_000))]);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.tar"), outer).unwrap();
+        let both = ["a.tar!/authorized_keys", "a.tar!/one.zip!/authorized_keys"];
+        let of = |room: u64| {
+            let mut options = narrow(room);
+            options.limits.max_file_bytes = 60_000;
+            scan(&[dir.path().to_path_buf()], &options).unwrap()
+        };
+        let inv = of(60_000);
+        assert_eq!(places(&inv), both);
+        assert!(inv.scan.limits_hit.is_empty(), "{:?}", inv.scan.limits_hit);
+        // The file in the ZIP file is too much beside it, and that is said.
+        // Behind it there is as much room as before.
+        let inv = of(50_000);
+        assert_eq!(places(&inv), both[..1]);
+        assert!(inv.scan.limits_hit.contains(hit::ARCHIVE_BYTES));
+        assert!(inv
+            .scan
+            .partly_read_files
+            .contains(&"a.tar!/one.zip".to_string()));
     }
 
     #[test]
@@ -1267,6 +1524,7 @@ mod tests {
         let of = |most: u64| {
             let mut options = options();
             options.limits.archive_max_entry_bytes = most;
+            options.limits.archive_max_large_bytes = most;
             scan(&[dir.path().to_path_buf()], &options).unwrap()
         };
         let read_in = |inv: &Inventory, place: &str| {
@@ -1532,5 +1790,95 @@ mod tests {
         let inv = scan(&[dir.path().to_path_buf()], &options).unwrap();
         assert_eq!(inv.scan.files_examined, 5);
         assert!(!inv.scan.is_incomplete());
+    }
+
+    /// Small files that each hold a few keys could fill the memory together. A
+    /// scan keeps as many different entries as its limit says, ends there, and
+    /// says so. What it keeps does not point at what it left out.
+    #[test]
+    fn a_scan_keeps_as_many_entries_as_its_limit_says_and_ends_there() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in 0..10u8 {
+            let keys: String = (0..4).map(|key| key_of(n * 4 + key)).collect();
+            std::fs::write(dir.path().join(format!("{n}.pub")), keys).unwrap();
+        }
+        let root = [dir.path().to_path_buf()];
+        let mut options = options();
+        // Forty keys and their algorithm.
+        assert_eq!(scan(&root, &options).unwrap().len(), 41);
+        for (most, kept, all) in [
+            (1, 1, false),
+            (2, 2, false),
+            (7, 7, false),
+            (40, 40, false),
+            (41, 41, true),
+            (100, 41, true),
+        ] {
+            options.limits.max_entries = most;
+            let inv = scan(&root, &options).unwrap();
+            assert_eq!(inv.len(), kept, "{most}");
+            assert_eq!(inv.scan.limits_hit.contains(hit::ENTRIES), !all, "{most}");
+            assert_eq!(inv.scan.is_incomplete(), !all, "{most}");
+            assert_eq!(inv.scan.partly_read, u64::from(!all), "{most}");
+            assert_eq!(inv.scan.files_examined == 10, most >= 40, "{most}");
+            assert!(inv.dangling_references().is_empty(), "{most}");
+        }
+    }
+
+    /// The files of an archive count too, and the scan ends inside it.
+    #[test]
+    fn the_files_of_an_archive_count_for_the_most_entries() {
+        let keys: Vec<(String, String)> = (0..50u8)
+            .map(|n| (format!("{n:02}.pub"), key_of(n)))
+            .collect();
+        let files: Vec<(&str, &[u8])> = keys
+            .iter()
+            .map(|(name, key)| (name.as_str(), key.as_bytes()))
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        for (name, packed) in [
+            ("a.tar", crate::archive::testing::tar(&files)),
+            ("a.zip", crate::archive::testing::zip_stored(&files)),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, packed).unwrap();
+            let mut options = options();
+            options.limits.max_entries = 10;
+            let inv = scan(&[path], &options).unwrap();
+            assert_eq!(inv.len(), 10, "{name}");
+            assert!(inv.scan.limits_hit.contains(hit::ENTRIES), "{name}");
+            assert!(inv.scan.files_examined < 15, "{name}");
+            assert!(inv.dangling_references().is_empty(), "{name}");
+        }
+    }
+
+    /// The same key in many files is one entry. On the disk that is no reason
+    /// to end; in one archive all of its finds are held until its end, so
+    /// there is a bound for them as well.
+    #[test]
+    fn a_key_in_many_files_is_one_entry_and_does_not_fill_the_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let names: Vec<String> = (0..60).map(|n| format!("{n:02}.pub")).collect();
+        let key = key_line();
+        for name in &names {
+            std::fs::write(dir.path().join(name), &key).unwrap();
+        }
+        let mut options = options();
+        options.limits.max_entries = 2;
+        let inv = scan(&[dir.path().to_path_buf()], &options).unwrap();
+        assert_eq!((inv.len(), inv.scan.files_examined), (2, 60));
+        assert!(!inv.scan.is_incomplete());
+        assert_eq!(places(&inv).len(), 60);
+
+        let files: Vec<(&str, &[u8])> = names
+            .iter()
+            .map(|name| (name.as_str(), key.as_bytes()))
+            .collect();
+        let path = dir.path().join("a.tar");
+        std::fs::write(&path, crate::archive::testing::tar(&files)).unwrap();
+        let inv = scan(&[path], &options).unwrap();
+        assert_eq!(inv.len(), 2);
+        assert!(inv.scan.limits_hit.contains(hit::ENTRIES));
+        assert!(inv.scan.files_examined < 60);
     }
 }

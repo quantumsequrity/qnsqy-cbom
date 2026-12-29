@@ -459,7 +459,7 @@ These stand in `metadata.properties`.
 | `scan.ignored`, `scan.ignorePattern` | How many files `--ignore` left out, and the pattern | `0` |
 | `scan.linksNotFollowed`, `scan.specialFilesSkipped`, `scan.internalErrors` | Links (symbolic ones, and hard links of a tar archive to a file that is not in it) and devices that were passed over, and errors of this tool | `656` |
 | `scan.binaryNotSearched` | Binary files of a form that no reader knows. Only their beginning was looked at: `--deep` searches them | `12` |
-| `scan.limitReached` | A limit that was reached: `max-files`, `max-depth`, `archive-entries`, `archive-bytes`, `archive-depth`, `cipher-suites` (more cipher suites in one CBOM than are taken apart, with `assess`), `max-time` (the time of `--max-seconds` was over) and `stopped` (an AI agent ended the scan). The text and the HTML report say in words what each one means. `archive-bytes` stands for the bytes that were unpacked and for the blocks of packed data, `archive-entries` for the entries of an archive and for the names and folders of a disk image that are held at one time | `archive-bytes` |
+| `scan.limitReached` | A limit that was reached: `max-files`, `max-entries`, `max-depth`, `archive-entries`, `archive-bytes`, `archive-depth`, `cipher-suites` (more cipher suites in one CBOM than are taken apart, with `assess`), `max-time` (the time of `--max-seconds` was over) and `stopped` (an AI agent ended the scan). The text and the HTML report say in words what each one means. `archive-bytes` stands for the bytes that were unpacked, for the blocks of packed data and for a file that is too large to be held in memory, `archive-entries` for the entries of an archive and for the names and folders of a disk image that are held at one time | `archive-bytes` |
 | `scan.notOpened.KIND` | How many archives, disk images or file systems of this kind stayed closed | `2` |
 | `scan.codeNotRead.LANGUAGE` | How many files of program code are in a language that is not read | `1` |
 | `scan.lists`, `scan.listsReadBy` | How many files are a list themselves (an SBOM, a CBOM, a file of findings), and what that means for the result. What such a list names is not counted as used here | `1` |
@@ -924,8 +924,10 @@ One thing can have several entries in the CBOM: one for program code, one for co
 | `policies` | list of texts | The policies that are built in |
 | `limits` | object | The limits of a scan |
 | `limits.files` | number | Files that are looked at |
+| `limits.entries` | number | Different entries that are kept |
 | `limits.fileBytes` | number | Bytes up to which a file is read whole |
 | `limits.folderDepth` | number | Folders inside folders |
 | `limits.archiveDepth` | number | Archives inside archives |
 | `limits.archiveEntries` | number | Entries that are read from one archive |
 | `limits.archiveBytes` | number | Bytes that are unpacked from one archive |
+| `limits.archiveLargeBytes` | number | Bytes of large files in archives that are held in memory at one time |

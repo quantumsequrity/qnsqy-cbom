@@ -26,6 +26,7 @@ _qnsqy_cbom() {
     scan:--timestamp) compopt +o default 2>/dev/null; return ;;
     scan:--serial) compopt +o default 2>/dev/null; return ;;
     scan:--max-files) compopt +o default 2>/dev/null; return ;;
+    scan:--max-entries) compopt +o default 2>/dev/null; return ;;
     scan:--max-file-size) compopt +o default 2>/dev/null; return ;;
     scan:--max-seconds) compopt +o default 2>/dev/null; return ;;
     scan:--target-name) compopt +o default 2>/dev/null; return ;;
@@ -71,7 +72,7 @@ _qnsqy_cbom() {
     help:*)
       mapfile -t COMPREPLY < <(compgen -W "scan assess merge diff plan validate rules doctor mcp" -- "$cur") ;;
     scan:-*)
-      mapfile -t COMPREPLY < <(compgen -W "--running -o --output -f --format --write --sbom --drop-signature --baseline --force --no-recursive --one-file-system --ignore --no-ignore-file --no-archives --deep --no-programs --no-code --functions --policy --fail-on --strict --vulnerabilities --timestamp --serial --max-files --max-file-size --max-seconds --target-name --target-version --target-producer --author --author-organization --key-names --no-repository --sandbox -q --quiet -h --help" -- "$cur") ;;
+      mapfile -t COMPREPLY < <(compgen -W "--running -o --output -f --format --write --sbom --drop-signature --baseline --force --no-recursive --one-file-system --ignore --no-ignore-file --no-archives --deep --no-programs --no-code --functions --policy --fail-on --strict --vulnerabilities --timestamp --serial --max-files --max-entries --max-file-size --max-seconds --target-name --target-version --target-producer --author --author-organization --key-names --no-repository --sandbox -q --quiet -h --help" -- "$cur") ;;
     assess:-*)
       mapfile -t COMPREPLY < <(compgen -W "-o --output -f --format --write --force --policy --fail-on --timestamp --sandbox -q --quiet -h --help" -- "$cur") ;;
     merge:-*)

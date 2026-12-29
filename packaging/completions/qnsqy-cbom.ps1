@@ -42,6 +42,7 @@ Register-ArgumentCompleter -Native -CommandName qnsqy-cbom -ScriptBlock {
             '--timestamp' = 'The time of the scan, RFC 3339'
             '--serial' = 'The serial number of the CBOM (urn:uuid:...)'
             '--max-files' = 'Examine at most this many files of the disk'
+            '--max-entries' = 'Keep at most this many different entries, 100000 when nothing is given'
             '--max-file-size' = 'Read files up to this size whole, in bytes'
             '--max-seconds' = 'The most seconds that the scan may take'
             '--target-name' = 'The name of what is scanned, for the document'

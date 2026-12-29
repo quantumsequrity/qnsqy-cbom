@@ -1,9 +1,10 @@
 //! Reading an archive once, from the front to the back.
 //!
-//! A tar file that is held in memory and one that passes by are read by the
-//! same code. The second kind is for what is too large to be held: a saved
-//! container image, its layers, a backup, each plain or packed with gzip or
-//! Zstandard.
+//! An archive of tar or cpio that is held in memory and one that passes by are
+//! read by the same code, and so are the packages of RPM and Debian. The second
+//! kind is for what is too large to be held: a saved container image, its
+//! layers, a backup, the content of a package, each plain or packed with gzip
+//! or Zstandard.
 
 use std::io::{self, Read};
 
@@ -15,13 +16,20 @@ use crate::fsio::FileView;
 
 /// How much is asked for at once.
 const PIECE: usize = 128 * 1024;
-/// The most that is held of one entry. The limits for entries are far below.
+/// The most that is held at one time of what passes by: the head of an entry,
+/// its name, its first bytes. The entry itself is read piece by piece.
 const MOST_HELD: usize = 256 * 1024 * 1024;
 
-/// The bytes of a tar file. The places that are asked for go forward.
+/// The bytes of an archive. The places that are asked for go forward.
 pub(super) trait Blocks {
+    /// The `length` bytes from `at` on, or fewer where the archive ends.
+    fn up_to(&mut self, at: u64, length: usize) -> &[u8];
     /// The `length` bytes from `at` on. `None` when there are fewer.
-    fn get(&mut self, at: u64, length: usize) -> Option<&[u8]>;
+    fn get(&mut self, at: u64, length: usize) -> Option<&[u8]> {
+        Some(self.up_to(at, length)).filter(|found| found.len() == length)
+    }
+    /// How many bytes the archive has, when that is known.
+    fn size(&self) -> Option<u64>;
     /// What stands from `at` to the end, when that is less than a block.
     fn rest(&mut self, at: u64) -> &[u8];
     /// Whether an entry of `length` bytes can stand at `at`.
@@ -30,7 +38,7 @@ pub(super) trait Blocks {
     fn part(&mut self, at: u64, length: u64) -> Box<dyn Read + '_>;
 }
 
-/// A tar file in memory.
+/// An archive in memory.
 pub(super) struct Held<'a>(pub &'a [u8]);
 
 impl Held<'_> {
@@ -43,8 +51,13 @@ impl Held<'_> {
 }
 
 impl Blocks for Held<'_> {
-    fn get(&mut self, at: u64, length: usize) -> Option<&[u8]> {
-        self.from(at).get(..length)
+    fn up_to(&mut self, at: u64, length: usize) -> &[u8] {
+        let from = self.from(at);
+        from.get(..length).unwrap_or(from)
+    }
+
+    fn size(&self) -> Option<u64> {
+        Some(self.0.len() as u64)
     }
 
     fn rest(&mut self, at: u64) -> &[u8] {
@@ -60,7 +73,7 @@ impl Blocks for Held<'_> {
     }
 }
 
-/// A tar file that passes by.
+/// An archive that passes by.
 pub(super) struct Passing<'a> {
     from: &'a mut dyn Read,
     /// The place of the first byte that is held
@@ -116,12 +129,16 @@ impl<'a> Passing<'a> {
 }
 
 impl Blocks for Passing<'_> {
-    fn get(&mut self, at: u64, length: usize) -> Option<&[u8]> {
+    fn up_to(&mut self, at: u64, length: usize) -> &[u8] {
         if length > MOST_HELD || !self.go_to(at) {
-            return None;
+            return &[];
         }
         self.hold(length);
-        self.held.get(..length)
+        self.held.get(..length).unwrap_or(&self.held)
+    }
+
+    fn size(&self) -> Option<u64> {
+        None
     }
 
     fn rest(&mut self, at: u64) -> &[u8] {
@@ -145,7 +162,7 @@ impl Blocks for Passing<'_> {
     }
 }
 
-/// One entry of a tar file that passes by.
+/// One entry of an archive that passes by.
 struct Part<'p, 'a> {
     of: &'p mut Passing<'a>,
     left: u64,

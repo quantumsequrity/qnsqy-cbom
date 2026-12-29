@@ -34,6 +34,21 @@ impl Watch {
         })
     }
 
+    /// This watch, that also ends the scan with the name `why` as soon as
+    /// `when` is set.
+    #[must_use]
+    pub(crate) fn or_when(
+        &self,
+        when: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        why: &'static str,
+    ) -> Self {
+        let first = self.clone();
+        Self::new(move |files| {
+            let set = || when.load(std::sync::atomic::Ordering::Relaxed);
+            first.ends(files).or_else(|| set().then_some(why))
+        })
+    }
+
     /// The name of the limit that ends the scan here, if it has to end.
     #[must_use]
     pub fn ends(&self, files: Option<u64>) -> Option<&'static str> {
@@ -61,6 +76,8 @@ impl Eq for Watch {}
 pub struct Limits {
     /// Files examined in one scan
     pub max_files: u64,
+    /// Different entries kept in one scan
+    pub max_entries: usize,
     /// Depth of folders below a root
     pub max_depth: u32,
     /// Bytes read from the start of every file to recognise it
@@ -93,6 +110,9 @@ pub struct Limits {
     pub archive_max_total_bytes: u64,
     /// Bytes unpacked from one archive entry
     pub archive_max_entry_bytes: u64,
+    /// Bytes of larger entries that are held at one time, with those of the
+    /// archives around them. Such an entry is read as a large file on disk is
+    pub archive_max_large_bytes: u64,
     /// Nesting of JSON values
     pub json_max_depth: u32,
     /// Search binary files for certificates and keys that lie inside them
@@ -114,6 +134,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             max_files: 1_000_000,
+            max_entries: 100_000,
             max_depth: 64,
             head_bytes: 64 * 1024,
             tail_bytes: 64 * 1024,
@@ -129,6 +150,7 @@ impl Default for Limits {
             archive_max_entries: 100_000,
             archive_max_total_bytes: 1024 * 1024 * 1024,
             archive_max_entry_bytes: 32 * 1024 * 1024,
+            archive_max_large_bytes: 512 * 1024 * 1024,
             json_max_depth: 64,
             deep: false,
             programs: true,
@@ -144,6 +166,8 @@ impl Default for Limits {
 pub mod hit {
     /// `max_files` was reached: the rest of the tree was not examined
     pub const FILES: &str = "max-files";
+    /// `max_entries` was reached: the rest was not examined
+    pub const ENTRIES: &str = "max-entries";
     /// `max_depth` was reached: deeper folders were not entered
     pub const DEPTH: &str = "max-depth";
     /// An archive had more entries than `archive_max_entries`
@@ -165,9 +189,12 @@ pub mod hit {
     pub fn words(limit: &str) -> &'static str {
         match limit {
             FILES => " (the most files of one scan: the rest was not examined)",
+            ENTRIES => " (the most entries of one scan: the rest was not examined)",
             DEPTH => " (folders inside one another: deeper ones were not entered)",
             ARCHIVE_ENTRIES => " (the most files in one archive: the rest was not examined)",
-            ARCHIVE_BYTES => " (the most bytes of one archive: the rest was not examined)",
+            ARCHIVE_BYTES => {
+                " (the most bytes of one archive, or of one file in it: the rest was not examined)"
+            }
             ARCHIVE_DEPTH => " (archives inside one another: deeper ones were not opened)",
             TIME => " (the time for the scan was over: the rest was not examined)",
             STOPPED => " (the scan was stopped: the rest was not examined)",

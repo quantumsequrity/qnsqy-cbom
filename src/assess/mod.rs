@@ -2433,7 +2433,7 @@ fn out_of_use(inv: &Inventory, out: &mut [Finding]) {
         if kept && found.category == Category::WeakToday {
             found.severity = found.severity.min(Severity::Low);
             found.advice = "Nothing new rests on it. Keep it only as long as old signatures are \
-                            checked with it."
+                            checked with it: whoever breaks the key can sign with an old date."
                 .to_string();
         }
     }
@@ -4767,6 +4767,8 @@ mod tests {
         let (severity, advice) = judged(MaterialType::PublicKey, Some(KeyState::Deactivated));
         assert_eq!(severity, Severity::Low);
         assert!(advice.contains("old signatures"), "{advice}");
+        // The date of a signature is what its signer writes.
+        assert!(advice.contains("an old date"), "{advice}");
         for (kind, state) in [
             (MaterialType::PublicKey, None),
             (MaterialType::PublicKey, Some(KeyState::Active)),

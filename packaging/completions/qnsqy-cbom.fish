@@ -37,6 +37,7 @@ complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l timestamp -x -d 'The time of the scan, RFC 3339'
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l serial -x -d 'The serial number of the CBOM (urn:uuid:...)'
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l max-files -x -d 'Examine at most this many files of the disk'
+complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l max-entries -x -d 'Keep at most this many different entries, 100000 when nothing is given'
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l max-file-size -x -d 'Read files up to this size whole, in bytes'
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l max-seconds -x -d 'The most seconds that the scan may take'
 complete -c qnsqy-cbom -n '__fish_seen_subcommand_from scan; and not __fish_seen_subcommand_from help' -l target-name -x -d 'The name of what is scanned, for the document'

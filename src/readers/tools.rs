@@ -1853,6 +1853,9 @@ fn encfs(text: &str, rel: &str, out: &mut Found) {
 /// the lowest version of TLS.
 fn citrix(text: &str, rel: &str, out: &mut Found) {
     for (number, line) in lines(text) {
+        if out.cut {
+            break;
+        }
         let (name, value) = pair(line);
         match name.as_str() {
             "encryptionlevelsession" => {

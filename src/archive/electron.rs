@@ -141,10 +141,14 @@ pub(super) fn read(
                 complete = false;
                 continue;
             }
-            let content = view.read_at(at, usize::try_from(size).unwrap_or(usize::MAX))?;
+            let mut content = view.read_at(at, usize::try_from(size).unwrap_or(usize::MAX))?;
             complete &= content.len() as u64 == size;
             budget.bytes = budget.bytes.saturating_sub(content.len() as u64);
-            visit.file(&label(name.as_bytes()), content.to_vec(), budget);
+            visit.file(
+                &label(name.as_bytes()),
+                std::mem::take(&mut *content),
+                budget,
+            );
         }
     }
     Ok(complete)

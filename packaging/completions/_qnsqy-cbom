@@ -78,6 +78,7 @@ _qnsqy-cbom() {
             '(--timestamp)'--timestamp'[The time of the scan, RFC 3339]:TIME: ' \
             '(--serial)'--serial'[The serial number of the CBOM (urn\:uuid\:...)]:URN: ' \
             '(--max-files)'--max-files'[Examine at most this many files of the disk]:N: ' \
+            '(--max-entries)'--max-entries'[Keep at most this many different entries, 100000 when nothing is given]:N: ' \
             '(--max-file-size)'--max-file-size'[Read files up to this size whole, in bytes]:BYTES: ' \
             '(--max-seconds)'--max-seconds'[The most seconds that the scan may take]:SECONDS: ' \
             '(--target-name)'--target-name'[The name of what is scanned, for the document]:NAME: ' \

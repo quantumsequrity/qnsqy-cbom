@@ -1276,6 +1276,23 @@ fn a_line_is_read_in_pieces_and_never_held_beyond_its_bound() {
     assert_eq!(read_line(&mut input, &mut line).unwrap(), Line::End);
 }
 
+/// An agent that is told of a limit can look up how high it is.
+#[test]
+fn the_limits_that_end_a_scan_are_among_the_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = Client::at(dir.path());
+    let build = client.call("describe_build", json!({}));
+    client.end();
+    let limits = crate::limits::Limits::default();
+    for (name, most) in [
+        ("entries_of_a_scan", limits.max_entries as u64),
+        ("bytes_of_an_archive", limits.archive_max_total_bytes),
+        ("bytes_held_of_large_files", limits.archive_max_large_bytes),
+    ] {
+        assert_eq!(build["bounds"][name], most, "{name}");
+    }
+}
+
 /// What the server says of itself is fixed text: nothing of the start line,
 /// of a file or of the client is in it.
 #[test]

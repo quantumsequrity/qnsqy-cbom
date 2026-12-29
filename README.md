@@ -185,7 +185,7 @@ qnsqy-cbom scan server
 
 <!-- shows: qnsqy-cbom .. Files examined | Broken or weak .. Do: | Exposed to harvest .. Do: -->
 ```text
-qnsqy-cbom 1.1.0
+qnsqy-cbom 1.2.0
 Scanned: server
 Files examined: 4; with cryptographic assets: 4
 [...]

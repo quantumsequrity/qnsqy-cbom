@@ -38,6 +38,8 @@ pub(crate) mod running;
 mod tables;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::calling;
 mod wording;
 
 use regex::bytes::Regex;

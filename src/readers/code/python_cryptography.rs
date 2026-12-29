@@ -440,21 +440,13 @@ impl Code<'_> {
                 self.old_key_pair(at, (module, item, method), &given, symbol)
             }
             ("ec", ..) => self.curve_in_use(at, (item, method), &given, symbol),
-            (
-                "x25519" | "x448" | "ed25519" | "ed448" | "mlkem" | "mldsa" | "hpke",
-                class,
-                Some(method),
-            ) => {
-                let name = class
-                    .strip_suffix("PrivateKey")
-                    .or_else(|| class.strip_suffix("PublicKey"))
-                    .and_then(|name| row(KEYS, name));
+            (module, class, Some(method)) => {
                 let function = match method {
                     "generate" => Some(Function::Keygen),
                     "from_private_bytes" | "from_public_bytes" | "from_seed_bytes" => None,
                     _ => return,
                 };
-                if let Some(name) = name {
+                if let Some(name) = of_keys(module, class) {
                     self.add(at, known(name), function, symbol, false);
                 }
             }
@@ -482,9 +474,15 @@ impl Code<'_> {
             }
             return;
         }
-        // `ec.SECP256R1` without brackets, `{"sha1": hashes.SHA1}`
+        // `ec.SECP256R1` without brackets, `{"sha1": hashes.SHA1}`, and a class
+        // for keys that is called later: `{"x25519": x25519.X25519PrivateKey}`
         let thing = self.thing_of_cryptography(at, rest, None, 0);
-        if let Some(spec) = spec_of(&thing).filter(|_| self.is_given(start, at)) {
+        let of_keys = || match place(rest) {
+            Some((module, class, None)) => of_keys(module, class).map(known),
+            _ => None,
+        };
+        let spec = spec_of(&thing).or_else(of_keys);
+        if let Some(spec) = spec.filter(|_| self.is_given(start, at)) {
             let function = functions_of(&spec);
             self.made(at, spec, function, symbol);
         }
@@ -734,6 +732,18 @@ impl Code<'_> {
 
 /// What an object that is made for another call says by itself. A mode says
 /// nothing without its cipher.
+/// The algorithm of a class for keys, `Ed25519PrivateKey` in `ed25519`.
+fn of_keys(module: &str, class: &str) -> Option<&'static str> {
+    let modules = [
+        "x25519", "x448", "ed25519", "ed448", "mlkem", "mldsa", "hpke",
+    ];
+    let name = class
+        .strip_suffix("PrivateKey")
+        .or_else(|| class.strip_suffix("PublicKey"))
+        .filter(|_| modules.contains(&module))?;
+    row(KEYS, name)
+}
+
 fn spec_of(thing: &Thing) -> Option<AlgorithmSpec> {
     match thing {
         Thing::Hash(part) => Some(known(&part.name)),

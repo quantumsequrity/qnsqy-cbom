@@ -471,6 +471,12 @@ impl Directory {
 pub(super) struct Folders(BTreeMap<PathBuf, (String, Directory)>);
 
 impl Folders {
+    /// Whether no folder with an image was found yet. Else the finds of its
+    /// layers have to stay where they are, until the marks are set.
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Look at one file on disk, with what was read of it when it is a layer.
     pub(super) fn file(&mut self, path: &Path, view: &mut FileView, layer: Option<Layer>) {
         let up = |steps: usize| path.ancestors().nth(steps);
@@ -802,6 +808,7 @@ mod tests {
                 // Larger than what is held: the image, both layers, a file.
                 options.limits.max_file_bytes = 10_000;
                 options.limits.archive_max_entry_bytes = 10_000;
+                options.limits.archive_max_large_bytes = 10_000;
                 let passed = scan(&[path], &options).unwrap();
                 let mut one = places(&held);
                 let mut other = places(&passed);
@@ -1264,6 +1271,7 @@ mod tests {
                 let mut options = ScanOptions::at(1_800_000_000);
                 options.limits.max_file_bytes = 1_000;
                 options.limits.archive_max_entry_bytes = 1_000;
+                options.limits.archive_max_large_bytes = 1_000;
                 let inv = scan(&[path], &options).unwrap();
                 if name.ends_with(".zip") {
                     // A large file in a ZIP file is left out, and that is said.

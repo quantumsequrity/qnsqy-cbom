@@ -1,5 +1,5 @@
 .\" Made by scripts/gen-cli-pages.py from the help of the program.
-.TH QNSQY\-CBOM 1 "" "qnsqy\-cbom 1.1.0" "User Commands"
+.TH QNSQY\-CBOM 1 "" "qnsqy\-cbom 1.2.0" "User Commands"
 .SH NAME
 qnsqy\-cbom \- list the cryptography in files, programs and settings (CBOM)
 .SH SYNOPSIS
@@ -116,6 +116,9 @@ The serial number of the CBOM (urn:uuid:...). Default: random, or derived from t
 .TP
 \fB\-\-max\-files\fR \fIN\fR
 Examine at most this many files of the disk. The files inside an archive do not count here: an archive has limits of its own, which \fBqnsqy\-cbom doctor\fR shows
+.TP
+\fB\-\-max\-entries\fR \fIN\fR
+Keep at most this many different entries, 100000 when nothing is given. A scan that finds more ends there, and says that it is not whole (with \-\-strict: exit code 3). The two halves of a hybrid algorithm come on top. Each entry takes some memory
 .TP
 \fB\-\-max\-file\-size\fR \fIBYTES\fR
 Read files up to this size whole, in bytes; of a larger text only the start is read, of any other file its start and its end

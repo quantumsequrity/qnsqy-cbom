@@ -169,6 +169,9 @@ pub fn run(args: &ScanArgs) -> Result<u8> {
     if let Some(n) = args.max_files {
         options.limits.max_files = n;
     }
+    if let Some(n) = args.max_entries {
+        options.limits.max_entries = n;
+    }
     if let Some(n) = args.max_file_size {
         options.limits.max_file_bytes = n;
     }

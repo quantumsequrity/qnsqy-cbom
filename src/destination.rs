@@ -67,9 +67,14 @@ fn stream(name: &Path) -> Option<Place> {
 /// away, as `/dev/null` does elsewhere. The system tells nothing about it as
 /// it does about a file.
 pub(crate) fn is_nul(name: &Path) -> bool {
-    let name = name.to_str().unwrap_or_default();
-    let name = name.strip_prefix(r"\\.\").unwrap_or(name);
-    cfg!(windows) && name.eq_ignore_ascii_case("nul")
+    cfg!(windows) && names_nul(name.to_str().unwrap_or_default())
+}
+
+/// Whether this is a name of that device.
+fn names_nul(name: &str) -> bool {
+    let name = name.replace('/', r"\");
+    let name = name.strip_prefix(r"\\.\").unwrap_or(&name);
+    name.eq_ignore_ascii_case("nul")
 }
 
 /// What stands in the way of writing to something that is no normal file.
@@ -373,6 +378,17 @@ mod tests {
         assert_eq!(std::fs::read(&name).unwrap(), b"two");
         assert!(why(write(dir.path(), b"x", true)).contains("is a folder"));
         assert!(Destination::of(Path::new(".."), true).is_err());
+    }
+
+    /// Windows takes `/` for `\` in front of a device too.
+    #[test]
+    fn the_names_of_the_device_that_throws_away() {
+        for name in ["NUL", "nul", r"\\.\NUL", "//./nul", r"\\./Nul"] {
+            assert!(names_nul(name), "{name}");
+        }
+        for name in ["", "null", "a/nul", r".\a\nul.x", "//./nul/a", "/dev/null"] {
+            assert!(!names_nul(name), "{name}");
+        }
     }
 
     #[test]

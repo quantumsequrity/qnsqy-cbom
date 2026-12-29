@@ -471,6 +471,54 @@ fn a_program_that_could_not_be_read_stands_beside_no_findings() {
 }
 
 #[test]
+fn a_long_call_of_something_else_does_not_cut_a_file_short() {
+    let rows = "['a', new Action(f, { b: 1 })],\n".repeat(1_000);
+    let steps = "f(a, { b: 1 });\n".repeat(1_000);
+    for (what, text, assets, partly) in [
+        (
+            "a table of functions, with a digest in its last row",
+            format!(
+                "const c = require('crypto');\nconst all = new Map([\n{rows}['z', c.createHash('md5')],\n]);\n"
+            ),
+            1,
+            0,
+        ),
+        (
+            "a module that is one call as a whole",
+            format!(
+                "import {{ createHash }} from 'crypto';\ndescribe('all', () => {{\n{steps}createHash('md5');\n}});\n"
+            ),
+            1,
+            0,
+        ),
+        (
+            "a function of the file itself",
+            format!(
+                "const c = require('crypto');\nfunction add(all) {{}}\nadd([\n{rows}]);\nc.createHash('md5');\n"
+            ),
+            1,
+            0,
+        ),
+        (
+            "a digest whose own arguments are too long to be read",
+            format!(
+                "const c = require('crypto');\nc.scryptSync(p, s, 32, {{\n{}N: 1024 }});\n",
+                "a: 1,\n".repeat(2_000)
+            ),
+            1,
+            1,
+        ),
+    ] {
+        let inv = scanned(&[("a.js", &text)], &ScanOptions::at(NOW));
+        assert_eq!(
+            (inv.assets().count(), inv.scan.partly_read),
+            (assets, partly),
+            "{what}"
+        );
+    }
+}
+
+#[test]
 fn broken_and_hostile_programs_of_ibm_machines_end_soon() {
     let many = 60_000;
     let start_of_statement = "         ";

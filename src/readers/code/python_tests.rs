@@ -263,6 +263,29 @@ def typed(key: ed25519.Ed25519PublicKey, curve: ec.SECP192R1) -> ec.SECP192R1:
     );
 }
 
+/// A class for keys that stands in a list is called later, by a name that is
+/// chosen when the program runs.
+#[test]
+fn a_class_for_keys_that_is_a_value_names_its_algorithm() {
+    let text = r#"from cryptography.hazmat.primitives.asymmetric import ed25519, mlkem, x25519
+from cryptography.hazmat.primitives.asymmetric.ed448 import Ed448PrivateKey
+KINDS = {
+    "curve25519": ed25519.Ed25519PrivateKey,
+    "x25519": x25519.X25519PrivateKey,
+}
+private = KINDS[name].generate()
+make(Ed448PrivateKey)
+kind = mlkem.MLKEM768PublicKey if new else None
+def typed(key: ed25519.Ed25519PrivateKey) -> ed25519.Ed25519PublicKey:
+    if isinstance(key, (ed25519.Ed25519PrivateKey, x25519.X25519PrivateKey)):
+        return key
+"#;
+    assert_eq!(
+        found(text),
+        ["Ed25519@4", "x25519@5", "Ed448@8", "ML-KEM-768@9"]
+    );
+}
+
 #[test]
 fn recipes_of_cryptography_are_named_by_what_they_are_made_of() {
     let text = r#"from cryptography.fernet import Fernet, MultiFernet

@@ -27,6 +27,35 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE = os.path.join(HERE, "legacy-expected.tsv")
 FILLER = b"Z" * 1024
 OLD = "-provider legacy -provider default"
+# The table of MD2 (RFC 1319, section 3.2).
+MD2 = bytes.fromhex(
+    "292e43c9a2d87c013d3654a1ecf0061362a705f3c0c7738c98932bd9bc4c82ca1e9b573cfdd4e01667426f18"
+    "8a17e512be4ec4d6da9ede49a0fbf58ebb2fee7aa968799115b2073f94c210890b225f21807f5d9a5a903227"
+    "353ecce7bff79703ff1930b348a5b5d1d75e922aac56aac64fb838d296a47db676fc6be29c7404f1459d7059"
+    "64718720865bcf65e62da8021b6025adaeb0b9f61c46616934407e0f5547a323dd51af3ac35cf9cebac5ea26"
+    "2c530d6e85288409d3dfcdf441814d526adc37c86cc1abfa24e17b080cbdb14a7888958be363e86de9cbd5fe"
+    "3b001d39f2efb70e6658d0e4a67772f8eb754b0a314450b48fed1f1adb998d339f118314"
+)
+
+
+def md2(data):
+    """The digest of RFC 1319. No tool makes it any more."""
+    rest = 16 - len(data) % 16
+    data += bytes([rest]) * rest
+    check, last = bytearray(16), 0
+    for at, byte in enumerate(data):
+        last = check[at % 16] = check[at % 16] ^ MD2[byte ^ last]
+    data += bytes(check)
+    state = bytearray(48)
+    for at in range(0, len(data), 16):
+        block = data[at:at + 16]
+        state[16:] = block + bytes(a ^ b for a, b in zip(state, block))
+        last = 0
+        for turn in range(18):
+            for k in range(48):
+                last = state[k] = state[k] ^ MD2[last]
+            last = (last + turn) % 256
+    return bytes(state[:16])
 
 
 class Maker:
@@ -243,13 +272,15 @@ def make_old_files(m):
     m.write(gskit, "key.sth", FILLER[:129])
     m.write("A25 Bouncy Castle keystore (.bks)", "old.bks", struct.pack(">I", 2) + struct.pack(">I", 20) + FILLER[:20] + struct.pack(">I", 1024) + FILLER[:500])
     m.tool("A26 certificates signed with MD5 and SHA-1", "cp $K/md5.crt a.crt; cp $K/sha1.crt b.crt; cp $K/dsa.crt c.crt")
-    # No tool signs with MD2 any more. The name of the hash stands in the
-    # certificate and in the block that the key signs. The digest is any one.
+    # No tool signs with MD2 any more. The name of the hash stands two times in
+    # the certificate and once in the block that the key signs.
+    root = der.replace(bytes.fromhex("2a864886f70d010104"), bytes.fromhex("2a864886f70d010102"))
+    assert root[0:2] == root[4:6] == b"\x30\x82"
+    signed = root[4:8 + struct.unpack(">H", root[6:8])[0]]
     with open(os.path.join(m.keys, "md2.block"), "wb") as block:
-        block.write(bytes.fromhex("3020300c06082a864886f70d020205000410") + FILLER[:16])
+        block.write(bytes.fromhex("3020300c06082a864886f70d020205000410") + md2(signed))
     m.output("openssl pkeyutl -sign -inkey r1024.pem -in md2.block -out md2.signature")
-    md2 = der.replace(bytes.fromhex("2a864886f70d010104"), bytes.fromhex("2a864886f70d010102"))
-    m.write("A27 certificate signed with MD2", "root.cer", md2[:-128] + m.key("md2.signature"))
+    m.write("A27 certificate signed with MD2", "root.cer", root[:-128] + m.key("md2.signature"))
     m.tool("A28 S-MIME message with RC2-40", rf"printf 'x\n' | openssl smime {OLD} -encrypt -rc2-40 -out m.eml $K/sha1.crt")
     m.tool("A29 S-MIME message with single DES", rf"printf 'x\n' | openssl cms {OLD} -encrypt -des-cbc -outform DER -out m.p7m $K/sha1.crt")
     m.tool("A30 output of openssl enc, DES", rf"printf 'x\n' | openssl enc {OLD} -des-cbc -k x -md md5 -out f.enc")

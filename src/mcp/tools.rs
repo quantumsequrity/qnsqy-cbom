@@ -1495,9 +1495,12 @@ fn describe_build(
         json!({
             "seconds_of_a_scan": settings.seconds,
             "files_of_a_scan": limits.max_files,
+            "entries_of_a_scan": limits.max_entries,
             "bytes_of_a_file_read_whole": limits.max_file_bytes,
             "archives_inside_one_another": limits.archive_max_depth,
             "entries_of_an_archive": limits.archive_max_entries,
+            "bytes_of_an_archive": limits.archive_max_total_bytes,
+            "bytes_held_of_large_files": limits.archive_max_large_bytes,
             "bytes_of_a_document": LARGEST_DOCUMENT,
             "entries_of_a_page": MOST_IN_PAGE,
             "results_kept": MOST_RESULTS

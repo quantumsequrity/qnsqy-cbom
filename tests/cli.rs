@@ -954,6 +954,50 @@ fn an_organisation_and_a_file_keep_their_names() {
     assert!(names.contains(&"SSH settings: SSHD_Config"), "{names:?}");
 }
 
+/// A scan ends at the most entries that it may keep. The result is still a
+/// valid document, whatever had to be left out, and it says that it is not
+/// whole.
+#[test]
+fn a_scan_that_reaches_the_most_entries_is_valid_and_says_so() {
+    let samples = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/samples");
+    let of = |more: &[&str]| {
+        let mut args = vec!["scan", samples, "--timestamp", TIME];
+        args.extend(more);
+        run(&args)
+    };
+    for most in ["1", "2", "3", "5", "9", "20"] {
+        for format in [
+            "cyclonedx-1.7",
+            "cyclonedx-1.6",
+            "spdx-2.3",
+            "spdx-3.0.1",
+            "sarif",
+        ] {
+            let out = of(&["--format", format, "--max-entries", most]);
+            assert_eq!(code(&out), 0, "{most} {format}: {}", text(&out.stderr));
+            assert!(text(&out.stdout).contains("max-entries"), "{most} {format}");
+        }
+        let found = of(&["--format", "csv", "--max-entries", most]);
+        let lines = text(&found.stdout)
+            .lines()
+            .filter(|l| l.contains("crypto/"))
+            .count();
+        // The two halves of a hybrid come on top.
+        assert!(
+            lines <= most.parse::<usize>().unwrap() + 2,
+            "{most}: {lines}"
+        );
+    }
+    assert_eq!(code(&of(&["--strict", "--max-entries", "5"])), 3);
+    for wrong in ["0", "-1", "a"] {
+        assert_eq!(code(&of(&["--max-entries", wrong])), 2, "{wrong}");
+    }
+    let state = run(&["doctor", "--format", "json"]);
+    let state: Value = serde_json::from_slice(&state.stdout).unwrap();
+    assert_eq!(state["limits"]["entries"], 100_000);
+    assert_eq!(state["limits"]["archiveLargeBytes"], 512 << 20);
+}
+
 #[test]
 fn a_time_limit_changes_nothing_while_it_is_not_reached() {
     let dir = tempfile::tempdir().unwrap();

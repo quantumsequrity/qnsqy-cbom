@@ -110,6 +110,8 @@ You name a folder, and the tool finds out by itself what each file is. There are
 * Archives that begin behind a script (`install.run`) or behind a program, the file system in an AppImage or an Apptainer image, and the archive of an Electron application (`app.asar`).
 * Firmware written as text (Intel HEX, Motorola S-records), which is turned back into bytes. Remarks and a table of symbols may stand in front.
 
+Large files in them are read too, such as a program of 80 MB in a container image. A tar, cpio, gzip or Zstandard file is read while it passes by, whatever its size. Of other large files up to 512 MiB are held in memory at one time.
+
 **Text** is read in UTF-8, UTF-16 and UTF-32, in the old encodings that contain ASCII (Latin-1, the code pages of Windows), and in EBCDIC, the encoding of mainframes (code pages 037 and 1047).
 
 ## Options for a scan
@@ -125,7 +127,7 @@ You name a folder, and the tool finds out by itself what each file is. There are
 | `--sbom FILE` | Adds the result to your SBOM: one file with software and cryptography |
 | `--ignore PATTERN` | Leaves paths out. A file `.cbomignore` in the scanned folder does the same |
 | `--functions FILE` | Adds the functions of your own library, see [FUNCTIONS.md](FUNCTIONS.md) |
-| `--max-seconds N`, `--max-files N`, `--max-file-size N` | Limits for the scan |
+| `--max-seconds N`, `--max-files N`, `--max-entries N`, `--max-file-size N` | Limits for the scan |
 | `--target-name`, `--target-version`, `--target-producer`, `--author` | What the document says about the system and about who made the list |
 | `--running` | Also looks at the running programs of a Linux system |
 | `--no-code`, `--no-programs`, `--no-archives` | Leave a kind of file out, for a faster scan |

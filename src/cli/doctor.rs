@@ -64,11 +64,13 @@ fn as_json(status: &Status, refused: Option<bool>) -> Value {
         "policies": BUILT_IN,
         "limits": {
             "files": limits.max_files,
+            "entries": limits.max_entries,
             "fileBytes": limits.max_file_bytes,
             "folderDepth": limits.max_depth,
             "archiveDepth": limits.archive_max_depth,
             "archiveEntries": limits.archive_max_entries,
             "archiveBytes": limits.archive_max_total_bytes,
+            "archiveLargeBytes": limits.archive_max_large_bytes,
         },
     });
     #[cfg(test)]
@@ -152,6 +154,11 @@ pub fn run(args: &FormatArgs) -> Result<u8> {
     );
     let _ = writeln!(
         text,
+        "  different entries in one result: {}",
+        limits.max_entries
+    );
+    let _ = writeln!(
+        text,
         "  a file read whole: up to {} MiB (of a larger text its start, of any other its start and end)",
         limits.max_file_bytes / (1024 * 1024)
     );
@@ -162,6 +169,12 @@ pub fn run(args: &FormatArgs) -> Result<u8> {
         limits.archive_max_depth,
         limits.archive_max_entries,
         limits.archive_max_total_bytes / (1024 * 1024)
+    );
+    let _ = writeln!(
+        text,
+        "  files of more than {} MiB in archives: {} MiB of them held in memory at one time",
+        limits.archive_max_entry_bytes / (1024 * 1024),
+        limits.archive_max_large_bytes / (1024 * 1024)
     );
 
     let _ = writeln!(

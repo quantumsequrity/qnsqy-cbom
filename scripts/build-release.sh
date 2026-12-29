@@ -11,8 +11,10 @@
 # The programs for macOS need the tools of Apple. The workflow macos.yml builds
 # them the same way, on two computers, and RELEASE_MACOS names the folder with
 # its result. They have to come from the same commit and the same Rust, and are
-# packed here with the others. That folder may come while the others are built:
-# before it packs them, this script waits for it, for two hours at most.
+# packed here with the others. For a project on GitHub (RELEASE_HOMEPAGE) that
+# workflow states where it made them, and this script checks the statement with
+# gh. That folder may come while the others are built: before it packs them,
+# this script waits for it, for two hours at most.
 #
 # The result is a folder with one archive per system, a package for Debian and
 # one for Red Hat for each kind of Linux, the list of the parts of each program
@@ -82,6 +84,9 @@ for address in "$homepage" "$downloads"; do
 done
 if [ "${homepage:+1}" != "${downloads:+1}" ]; then fail "give both addresses, or none"; fi
 if [ -n "$homepage" ] && [ -z "$macos" ]; then fail "set RELEASE_MACOS to the folder with the result of the workflow macos.yml"; fi
+project="${homepage#https://github.com/}"
+if [ "$project" = "$homepage" ]; then project=; fi
+if [ -n "$project" ]; then command -v gh > /dev/null || fail "gh is not installed: it checks where the programs for macOS were made"; fi
 python3 scripts/gen-licenses.py --check || fail "the licence file is old"
 
 commit="$(git rev-parse HEAD)"
@@ -98,7 +103,7 @@ packed=("${targets[@]}")
 if [ -n "$macos" ]; then packed+=(aarch64-apple-darwin x86_64-apple-darwin); fi
 
 take_macos() { # <folder of a pass>...
-  local line target folder turns=720
+  local line target folder made turns=720
   [ -n "$macos" ] || return 0
   if [ ! -e "$macos" ]; then echo "waiting for the programs for macOS in $macos"; fi
   while [ ! -e "$macos" ]; do
@@ -112,6 +117,16 @@ take_macos() { # <folder of a pass>...
     sed -n "s/^\([0-9a-f]\{64\}  $target\)\$/\1/p" "$macos/BUILD-INFO.txt" | (cd "$macos" && sha256sum --check --quiet --strict) \
       || fail "the program for $target does not have the sum in its BUILD-INFO.txt"
     [ "$(head -c 4 "$macos/$target" | od -An -tx1 | tr -d ' ')" = cffaedfe ] || fail "$target is no program for macOS"
+    # What BUILD-INFO.txt says, anyone can write.
+    if [ -n "$project" ]; then
+      made="$(gh attestation verify "$macos/$target" --repo "$project" --deny-self-hosted-runners \
+        --signer-workflow "$project/.github/workflows/macos.yml" \
+        --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest')" || made=
+      grep -qxF "$commit" <<< "$made" \
+        || fail "$project does not state that it made the program for $target from this commit"
+    else
+      echo "note: nobody states where the program for $target was made"
+    fi
     for folder in "$@"; do cp "$macos/$target" "$folder/programs/"; done
   done
 }
@@ -199,6 +214,10 @@ pack() { # <folder of this pass>
       docs/PIPELINES.md docs/STANDARDS.md docs/FUNCTIONS.md; do
       install -m 0644 "$folder/source/$file" "$tree/$file"
     done
+    if [ -n "$homepage" ]; then
+      (cd "$folder/source" && python3 scripts/archive-links.py "$tree" . "$homepage" "v$version") > /dev/null \
+        || fail "a link in the documents for $target leads to nothing"
+    fi
     case "$target" in
       *windows*)
         install -m 0644 "$folder/source/packaging/completions/qnsqy-cbom.ps1" "$tree/completions/" ;;

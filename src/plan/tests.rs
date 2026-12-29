@@ -620,6 +620,45 @@ fn what_runs_and_what_could_run_have_their_own_words() {
     assert_eq!(change_of(key), Change::ServiceKey);
 }
 
+/// The hash of a signature that nobody relies on is said for the record. It is
+/// no work, and no post-quantum algorithm either.
+#[test]
+fn what_is_said_for_the_record_is_no_step() {
+    for (said_by, steps) in [("signature", 0), ("identifiers", 1)] {
+        let mut inv = Inventory::new(10);
+        let mut spec = AlgorithmSpec::new(Family::Rsa).bits(2048);
+        spec.rsa_scheme = Some(crate::model::RsaScheme::Pkcs1v15Signature);
+        spec.digest = Some(crate::model::HashAlg::Sha1);
+        let signature = algorithm(&mut inv, spec, "root.crt");
+        certificate(&mut inv, "root", "root", true, "2028-01-01T00:00:00Z");
+        let body = CertificateAsset {
+            subject: Some("CN=old root".to_string()),
+            issuer: Some("CN=old root".to_string()),
+            signature_algorithm: Some(signature),
+            ..CertificateAsset::default()
+        };
+        inv.insert(
+            Asset::new(
+                "crypto/certificate/old-root".to_string(),
+                "CN=old root".to_string(),
+                AssetKind::Certificate(Box::new(body)),
+                Basis::Read,
+                Occurrence::at("old-root.crt").line(1),
+            )
+            .with("x509.ca", "true".to_string())
+            .with("x509.selfIssued", "true".to_string())
+            .with("x509.selfSigned", "true".to_string())
+            .with("x509.selfSignedBy", said_by.to_string()),
+        );
+        let made = plan(inv);
+        let today = made.steps.iter().filter(|step| {
+            step.stage == Stage::Today && step.assets.iter().any(|id| id.ends_with("old-root"))
+        });
+        assert_eq!(today.count(), steps, "{said_by}");
+        assert_eq!(made.post_quantum, 0, "{said_by}");
+    }
+}
+
 #[test]
 fn the_end_of_a_hash_function_is_a_stage_of_its_own() {
     let mut inv = Inventory::new(10);

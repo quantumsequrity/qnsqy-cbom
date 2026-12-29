@@ -1032,7 +1032,9 @@ pub(super) const FUNCTIONS: &[Row] = &[
         library: Library::OpenSsl,
         algorithm: "HKDF",
         function: Some(Function::Keyderive),
-        names: "HKDF HKDF_expand HKDF_extract",
+        names:
+            "EVP_PKEY_CTX_add1_hkdf_info EVP_PKEY_CTX_set1_hkdf_key EVP_PKEY_CTX_set1_hkdf_salt \
+         EVP_PKEY_CTX_set_hkdf_md EVP_PKEY_CTX_set_hkdf_mode HKDF HKDF_expand HKDF_extract",
     },
     Row {
         library: Library::OpenSsl,
@@ -1304,7 +1306,8 @@ pub(super) const FUNCTIONS: &[Row] = &[
         library: Library::OpenSsl,
         algorithm: "scrypt",
         function: Some(Function::Keyderive),
-        names: "EVP_PBE_scrypt EVP_PBE_scrypt_ex",
+        names: "EVP_PBE_scrypt EVP_PBE_scrypt_ex EVP_PKEY_CTX_set1_scrypt_salt \
+         EVP_PKEY_CTX_set_scrypt_N EVP_PKEY_CTX_set_scrypt_p EVP_PKEY_CTX_set_scrypt_r",
     },
     Row {
         library: Library::OpenSsl,

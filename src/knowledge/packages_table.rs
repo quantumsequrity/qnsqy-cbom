@@ -701,6 +701,8 @@ const MAVEN: Rows = &[
     ("org.cryptacular:cryptacular", "Cryptacular"),
     ("org.jasypt:jasypt", "Jasypt"),
     ("org.jasypt:jasypt-spring31", "Jasypt"),
+    // Not at Maven Central: https://repo.jenkins-ci.org/releases/org/jenkins-ci/trilead-ssh2/
+    ("org.jenkins-ci:trilead-ssh2", "Trilead SSH-2"),
     ("org.kotlincrypto.hash:sha2", "KotlinCrypto"),
     ("org.kotlincrypto.macs:hmac-sha2", "KotlinCrypto"),
     ("org.mindrot:jbcrypt", "jBCrypt"),

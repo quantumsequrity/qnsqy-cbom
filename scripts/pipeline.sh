@@ -113,7 +113,7 @@ from_release() { # sets archive and sum
   (umask 077 && mkdir "$keys")
   GNUPGHOME="$keys" gpg --batch --quiet --import "$own/SIGNING-KEY.asc" 2> /dev/null || refuse "SIGNING-KEY.asc could not be read"
   said="$(GNUPGHOME="$keys" gpg --batch --status-fd 1 --verify "$list.asc" "$list" 2> /dev/null || true)"
-  grep -q "^\[GNUPG:\] VALIDSIG .*$key" <<< "$said" || refuse "the list of sums of version $version is not signed by our key"
+  grep -q "^\[GNUPG:\] VALIDSIG .*$key[[:space:]]*\$" <<< "$said" || refuse "the list of sums of version $version is not signed by our key"
   # GOODSIG: a signature of a key that is neither revoked nor expired.
   grep -q '^\[GNUPG:\] GOODSIG ' <<< "$said" ||
     refuse "the key that signed version $version was taken back or has expired: use a newer version"
@@ -143,7 +143,7 @@ if [ -z "$program" ]; then
   fi
   mkdir "$folder/tool"
   case "$archive" in
-    *.zip)
+    *.zip | *.ZIP)
       mkdir "$folder/unpacked"
       # Git Bash has no unzip. The tar of Windows itself reads a zip.
       if command -v unzip > /dev/null; then
@@ -181,18 +181,24 @@ while IFS= read -r path; do
   [ -z "$path" ] || arguments+=("$path")
 done <<< "${CBOM_PATHS:-.}"
 
-"$program" --version
-code=0
-"$program" "${arguments[@]}" || code=$?
-if [ -n "$report" ] && [ -s "$report" ]; then
-  # The page of a run on GitHub takes up to 1 MiB. Whole lines are kept.
-  most="${CBOM_SUMMARY_BYTES:-900000}"
+# The page of a run on GitHub takes up to 1 MiB. Whole lines are kept.
+summary() {
+  local most="${CBOM_SUMMARY_BYTES:-900000}"
   if [ "$(wc -c < "$report")" -le "$most" ]; then
     cat "$report"
   else
     head -c "$most" "$report" | sed '$d'
     printf '\nThe report goes on in the CBOM, %s.\n' "${CBOM_OUTPUT:-cbom.cdx.json}"
-  fi >> "$CBOM_SUMMARY"
+  fi
+}
+
+"$program" --version
+code=0
+"$program" "${arguments[@]}" || code=$?
+if [ -n "$report" ] && [ -s "$report" ] && ! summary >> "$CBOM_SUMMARY"; then
+  echo "pipeline.sh: the report could not be added to $CBOM_SUMMARY" >&2
+  # What the scan has found counts more.
+  [ "$code" != 0 ] || code=5
 fi
 case "$code" in
   0) echo "done: ${CBOM_OUTPUT:-cbom.cdx.json}" ;;

@@ -46,10 +46,13 @@ pub fn left_by_icloud(path: &Path, meta: &Metadata) -> Option<String> {
     if taken.is_empty() || meta.len() > MAX_LEFT_BY_ICLOUD {
         return None;
     }
-    let (mut file, _) = open_regular(path).ok()??;
-    let mut start = [0; 8];
-    file.read_exact(&mut start).ok()?;
-    (start == *b"bplist00").then(|| taken.to_string())
+    let (file, _) = open_regular(path).ok()??;
+    let mut list = Vec::new();
+    file.take(MAX_LEFT_BY_ICLOUD).read_to_end(&mut list).ok()?;
+    // Anybody can write the first eight bytes in front of a text. The list of
+    // iCloud Drive holds the name of the file under this key.
+    let named = list.windows(13).any(|part| part == b"\x5cNSURLNameKey");
+    (named && list.starts_with(b"bplist00")).then(|| taken.to_string())
 }
 
 /// The marks that the system keeps with a file. Linux has none that say where

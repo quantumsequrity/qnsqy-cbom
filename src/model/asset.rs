@@ -870,6 +870,44 @@ impl Asset {
         out
     }
 
+    /// Take out what this asset says of the assets with these identifiers.
+    pub(crate) fn forget(&mut self, missing: &BTreeSet<String>) {
+        let gone = |reference: &mut String| missing.contains(reference);
+        match &mut self.kind {
+            AssetKind::Algorithm(_) | AssetKind::Library(_) => {}
+            AssetKind::Certificate(c) => {
+                c.signature_algorithm.take_if(gone);
+                c.subject_public_key.take_if(gone);
+                c.related.retain_mut(|r| !gone(&mut r.reference));
+            }
+            AssetKind::Material(m) => {
+                m.algorithm.take_if(gone);
+                if let Some(protection) = &mut m.secured_by {
+                    protection.algorithm.take_if(gone);
+                }
+                m.related.retain_mut(|r| !gone(&mut r.reference));
+            }
+            AssetKind::Protocol(p) => {
+                for suite in &mut p.cipher_suites {
+                    suite.algorithms.retain_mut(|reference| !gone(reference));
+                }
+                if let Some(ike) = &mut p.ikev2 {
+                    let lists = [
+                        &mut ike.encr,
+                        &mut ike.prf,
+                        &mut ike.integ,
+                        &mut ike.ke,
+                        &mut ike.auth,
+                    ];
+                    for transform in lists.into_iter().flatten() {
+                        transform.algorithm.take_if(gone);
+                    }
+                }
+                p.related.retain_mut(|r| !gone(&mut r.reference));
+            }
+        }
+    }
+
     /// The same identifiers, to change them.
     pub(crate) fn references_mut(&mut self) -> Vec<&mut String> {
         let mut out: Vec<&mut String> = Vec::new();

@@ -1,5 +1,13 @@
 # Changes
 
+## 1.2.0 (2026-12-30)
+
+* **Large programs in images and packages are read.** A file of more than 32 MiB inside an archive was left out, unless it was an archive itself, and the report said so. A program of 80 MB in a container image, or a large JAR in an RPM package, is now read like one on the disk. Up to 512 MiB of such files are held in memory at one time.
+* **A result has a limit for its entries.** Files that repeat one setting without end could take several gigabytes of memory, one after the other. A result now holds at most 100,000 different entries. A scan that finds more ends there and says so, with `--strict` by exit code 3, and `--max-entries` sets another number.
+* **More of what programs call.** HKDF and scrypt are found where a program in C, or a compiled one, sets them up in a context of OpenSSL. In Python a class for keys names its algorithm also where it stands as a value, as in `{"x25519": x25519.X25519PrivateKey}`. In Java the keys that a program makes with JSch, a library for SSH, are named with their kind and size.
+* **The signature of a certificate on itself is looked at more closely.** What was signed has to be this certificate, and a key with the exponent 1 signs nothing. Where that does not hold, a weak hash in the signature is a finding as before.
+* **Smaller things.** A plan has no step for what is only said for the record. A file whose name only looks like a placeholder of iCloud Drive is read. A file of JavaScript or TypeScript does not count as read in part any more because a call of something else in it is very long. In a pipeline a scan keeps its exit code when the report cannot be added to the page of the run, and an archive named `.ZIP` is unpacked. The links in the documents of a release archive all lead somewhere.
+
 ## 1.1.0 (2026-12-29)
 
 * **Programs for macOS and Windows.** They come through npm, Homebrew and Scoop, and as archives of the release. On these systems a result never takes the place of a file that you named as input, also when the two names differ only in upper and lower case letters. A file that only a cloud store such as OneDrive or iCloud Drive holds is not fetched: the report names it. On Windows `\` stands between folders in `--ignore`. Elsewhere, and in a `.cbomignore`, `/` stands there as before, and the program now says so when it sees a `\` in its place.

@@ -1076,7 +1076,10 @@ pub fn build(
         let Some(asset) = inv.get(&finding.asset) else {
             continue;
         };
-        if inactive(asset) {
+        // The weak hash of a signature that nobody relies on is said for the
+        // record: there is nothing to do.
+        let record = finding.category == Category::WeakToday && finding.severity == Severity::Info;
+        if inactive(asset) || record {
             continue;
         }
         let Some(stage) = stage_of(finding, is_anchor(asset)) else {

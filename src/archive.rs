@@ -33,12 +33,13 @@ mod electron;
 #[cfg(test)]
 mod many_blocks;
 mod old;
+mod out;
 mod passing;
 mod zstd;
 #[cfg(test)]
 pub(crate) use deflate::tests::empty_blocks;
 #[cfg(test)]
-pub(crate) use old::tests::all_kinds as old_kinds;
+pub(crate) use old::tests::{all_kinds as old_kinds, newc as cpio_file, package as rpm_package};
 #[cfg(test)]
 pub(crate) use zstd::tests::examples as zstandard_examples;
 
@@ -47,6 +48,7 @@ use crate::fsio::{FileView, ReadAt};
 use crate::limits::{hit, Limits};
 use crate::parse::{le_u16, le_u32, le_u64};
 use deflate::{Deflate, Stream};
+use out::{goes_on, passes_by, take, Out, Take};
 use passing::{Blocks, FromStart, Held, Passing, Unpacking, Unpacks};
 use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
@@ -136,6 +138,9 @@ pub struct Budget {
     pub entries: u64,
     /// Unpacked bytes still allowed
     pub bytes: u64,
+    /// Bytes of large files that may be held beside those that are held now
+    /// ([`Limits::archive_max_large_bytes`])
+    pub large: u64,
     blocks: BlockCount,
 }
 
@@ -146,8 +151,22 @@ impl Budget {
         Self {
             entries: limits.archive_max_entries,
             bytes: limits.archive_max_total_bytes,
+            large: limits.archive_max_large_bytes,
             blocks: BlockCount::of_size(limits.max_file_bytes),
         }
+    }
+
+    /// Take the room for a content of `size` bytes, which a usual one does not
+    /// need. Returns how much that is: it is added to `large` again when the
+    /// content is let go.
+    pub(crate) fn hold(&mut self, size: u64, limits: &Limits) -> u64 {
+        let held = if size > limits.archive_max_entry_bytes {
+            size.min(self.large)
+        } else {
+            0
+        };
+        self.large -= held;
+        held
     }
 
     /// Count what was unpacked since `before` bytes were left. What was handed
@@ -357,7 +376,7 @@ fn append(out: &mut Zeroizing<Vec<u8>>, more: &[u8]) {
     out.extend_from_slice(more);
 }
 
-/// How the unpacking of one DEFLATE stream ended.
+/// How the unpacking of one stream ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unpacked {
     /// At the end of the stream, which took this many bytes of the input
@@ -457,42 +476,6 @@ pub(crate) fn deflate_start(
         out.extend_from_slice(deflate.take(room));
     }
     (out, (stream == Stream::Ended).then_some(at))
-}
-
-/// What is left to do after an entry was offered to the budget.
-enum Take {
-    /// Unpack up to this many bytes
-    Go(u64),
-    /// Skip this entry
-    Skip,
-    /// Stop reading the archive
-    Stop,
-}
-
-fn take(
-    stated_size: u64,
-    limits: &Limits,
-    budget: &mut Budget,
-    hits: &mut BTreeSet<String>,
-) -> Take {
-    if let Some(why) = limits.watch.ends(None) {
-        hits.insert(why.to_string());
-        return Take::Stop;
-    }
-    if budget.entries == 0 {
-        hits.insert(hit::ARCHIVE_ENTRIES.to_string());
-        return Take::Stop;
-    }
-    budget.entries -= 1;
-    if stated_size > limits.archive_max_entry_bytes {
-        hits.insert(hit::ARCHIVE_BYTES.to_string());
-        return Take::Skip;
-    }
-    if budget.bytes == 0 {
-        hits.insert(hit::ARCHIVE_BYTES.to_string());
-        return Take::Stop;
-    }
-    Take::Go(limits.archive_max_entry_bytes.min(budget.bytes))
 }
 
 /// The longest path that a link can hold (`PATH_MAX` of Linux). An entry that
@@ -803,7 +786,10 @@ fn zip(
         // Also bound each inflated member. A single very dense source
         // file can exhaust memory in its reader before the next member.
         let allowed = allowed.min(packed.saturating_mul(100).max(4 << 20));
-        if packed > allowed || unpacked > allowed {
+        // A large one is held in both forms while it is unpacked.
+        let large = unpacked > limits.archive_max_entry_bytes;
+        let both = large && method != 0 && packed.saturating_add(unpacked) > budget.large;
+        if packed > allowed || unpacked > allowed || both {
             hits.insert(hit::ARCHIVE_BYTES.to_string());
             complete = false;
             continue;
@@ -847,7 +833,12 @@ fn zip(
             std::mem::swap(&mut content, &mut stored);
             Unpacked::Whole(content.len())
         } else {
+            if large {
+                let room = usize::try_from(unpacked).unwrap_or_default();
+                content = Zeroizing::new(Vec::with_capacity(room));
+            }
             let outcome = inflater.run(&stored, &mut content, allowed, &budget.blocks);
+            drop(stored);
             let made = match outcome {
                 Unpacked::TooLarge => allowed,
                 _ => content.len() as u64,
@@ -1079,29 +1070,16 @@ impl SecondNames {
     }
 }
 
-fn tar(
-    data: &mut dyn Blocks,
-    limits: &Limits,
-    budget: &mut Budget,
-    hits: &mut BTreeSet<String>,
-    visit: &mut dyn Visitor,
-) -> bool {
+fn tar(data: &mut dyn Blocks, to: &mut Out<'_>) -> bool {
     let mut second = SecondNames::default();
-    let whole = tar_entries(data, limits, budget, hits, visit, &mut second);
+    let whole = tar_entries(data, to, &mut second);
     for _ in 0..second.without_a_file() {
-        visit.passed_over(true);
+        to.visit.passed_over(true);
     }
     whole
 }
 
-fn tar_entries(
-    data: &mut dyn Blocks,
-    limits: &Limits,
-    budget: &mut Budget,
-    hits: &mut BTreeSet<String>,
-    visit: &mut dyn Visitor,
-    second: &mut SecondNames,
-) -> bool {
+fn tar_entries(data: &mut dyn Blocks, to: &mut Out<'_>, second: &mut SecondNames) -> bool {
     let mut at = 0u64;
     let mut whole = true;
     let mut ended = false;
@@ -1160,7 +1138,7 @@ fn tar_entries(
         if extended {
             let body = usize::try_from(size)
                 .ok()
-                .filter(|_| size <= limits.archive_max_entry_bytes)
+                .filter(|_| size <= to.limits.archive_max_entry_bytes)
                 .and_then(|length| data.get(data_at, length));
             let Some(body) = body else { return false };
             match kind {
@@ -1211,7 +1189,7 @@ fn tar_entries(
             b'2'..=b'6' => {
                 if kind != b'5' {
                     second.names.insert(SecondNames::key(&name));
-                    visit.passed_over(kind == b'2');
+                    to.visit.passed_over(kind == b'2');
                 }
                 // None of them has content.
                 whole &= size == 0;
@@ -1227,31 +1205,9 @@ fn tar_entries(
             return false;
         }
         whole &= !sparse;
-        // More than is held in memory: an archive in it can still be read.
-        if size > limits.archive_max_entry_bytes
-            && budget.entries > 0
-            && visit.large(&name, &mut data.part(data_at, size), budget)
-        {
-            budget.entries = budget.entries.saturating_sub(1);
-            continue;
-        }
-        match take(size, limits, budget, hits) {
-            Take::Go(allowed) if size <= allowed => {
-                let Some(body) = usize::try_from(size)
-                    .ok()
-                    .and_then(|length| data.get(data_at, length))
-                else {
-                    return false;
-                };
-                let body = body.to_vec();
-                budget.bytes = budget.bytes.saturating_sub(size);
-                visit.file(&name, body, budget);
-            }
-            Take::Go(_) | Take::Skip => {
-                hits.insert(hit::ARCHIVE_BYTES.to_string());
-                whole = false;
-            }
-            Take::Stop => return false,
+        match to.file(&name, data, data_at, size) {
+            Some(read) => whole &= read,
+            None => return false,
         }
     }
     // Without an end mark the archive is cut off. Less than a block may
@@ -1354,8 +1310,9 @@ fn gzip(
                 }
             }
             outcome => {
-                if outcome == Unpacked::TooLarge && before == 0 && kind(&content) == Some(Kind::Tar)
-                {
+                let more =
+                    passes_by(kind(&content)) || before == 0 && goes_on(&content, limits, budget);
+                if outcome == Unpacked::TooLarge && more {
                     return again(Kind::Gzip, outer_name, data, limits, budget, hits, visit);
                 }
                 // What the members before this one hold is whole.
@@ -1402,7 +1359,9 @@ fn zstandard(
         append(&mut content, piece.get(..n).unwrap_or_default());
     }
     if frames.too_large {
-        if kind(&content) == Some(Kind::Tar) && !budget.blocks.is_over() {
+        let more =
+            passes_by(kind(&content)) || frames.sound == 0 && goes_on(&content, limits, budget);
+        if more && !budget.blocks.is_over() {
             return again(
                 Kind::Zstandard,
                 outer_name,
@@ -1464,19 +1423,25 @@ fn unpack(
     hits: &mut BTreeSet<String>,
     visit: &mut dyn Visitor,
 ) -> bool {
-    let allowed = match take(0, limits, budget, hits) {
-        Take::Go(n) => n,
-        Take::Skip | Take::Stop => return false,
-    };
+    if !matches!(take(0, limits, budget, hits), Take::Go(_)) {
+        return false;
+    }
     let before = budget.bytes;
     let blocks = budget.blocks.clone();
+    // One byte more shows that the content is larger than what is left.
+    let most = before.saturating_add(1);
     let mut content: Box<dyn Unpacks + '_> = if packed_with == Kind::Zstandard {
-        Box::new(zstd::Zstandard::new(packed, before, blocks))
+        Box::new(zstd::Zstandard::new(packed, most, blocks))
     } else {
-        Box::new(Unpacking::new(packed, before, blocks))
+        Box::new(Unpacking::new(packed, most, blocks))
     };
-    let mut start = Zeroizing::new(Vec::with_capacity(512));
-    let mut sound = content.by_ref().take(512).read_to_end(&mut start).is_ok();
+    let mut start = Zeroizing::new(Vec::with_capacity(CLOSED_START));
+    let wanted = CLOSED_START as u64;
+    let mut sound = content
+        .by_ref()
+        .take(wanted)
+        .read_to_end(&mut start)
+        .is_ok();
     let state = content.state();
     let Some(inner) = state.name else {
         if state.too_large {
@@ -1485,23 +1450,14 @@ fn unpack(
         return false;
     };
     let name = inner_name(inner, outer_name);
-    if kind(&start) == Some(Kind::Tar) {
-        sound &= visit.large(&name, &mut start.as_slice().chain(content.by_ref()), budget);
-    } else {
-        let mut bytes = Zeroizing::new(Vec::new());
-        let mut piece = Zeroizing::new(vec![0u8; 64 * 1024]);
-        append(&mut bytes, &start);
-        while let Ok(n @ 1..) = content.read(&mut piece) {
-            append(&mut bytes, piece.get(..n).unwrap_or_default());
-            if bytes.len() as u64 > allowed {
-                hits.insert(hit::ARCHIVE_BYTES.to_string());
-                budget.bytes = budget.bytes.saturating_sub(allowed);
-                return false;
-            }
-        }
-        budget.bytes = budget.bytes.saturating_sub(bytes.len() as u64);
-        visit.file(&name, std::mem::take(&mut *bytes), budget);
-    }
+    let by = matches!(kind(&start), Some(Kind::Tar | Kind::Cpio));
+    let mut to = Out {
+        limits,
+        budget,
+        hits,
+        visit,
+    };
+    sound &= to.open_end(&name, start, &mut content, by);
     let state = content.state();
     budget.unpacked(before, state.made);
     if state.too_large {
@@ -1510,9 +1466,9 @@ fn unpack(
     sound && state.whole
 }
 
-/// Like [`entries`], for a tar file or a file packed with gzip or Zstandard
-/// that passes by once, from the front to the back. Any other kind is not
-/// read.
+/// Like [`entries`], for an archive that passes by once, from the front to the
+/// back: tar, cpio, a package of RPM or Debian, or a file packed with gzip or
+/// Zstandard. Any other kind is not read.
 pub fn passing(
     kind: Kind,
     name: &str,
@@ -1522,11 +1478,23 @@ pub fn passing(
     hits: &mut BTreeSet<String>,
     visit: &mut dyn Visitor,
 ) -> bool {
+    if let Kind::Gzip | Kind::Zstandard = kind {
+        return unpack(kind, name, content, limits, budget, hits, visit);
+    }
+    let mut data = Passing::new(content);
+    let mut to = Out {
+        limits,
+        budget,
+        hits,
+        visit,
+    };
     match kind {
-        Kind::Tar => tar(&mut Passing::new(content), limits, budget, hits, visit),
-        Kind::Gzip | Kind::Zstandard => unpack(kind, name, content, limits, budget, hits, visit),
+        Kind::Tar => tar(&mut data, &mut to),
+        Kind::Cpio => old::cpio(&mut data, &mut to),
+        Kind::Rpm => old::rpm(&mut data, &mut to),
+        Kind::Debian => debian::read(&mut data, &mut to),
         _ => {
-            hits.insert(hit::ARCHIVE_BYTES.to_string());
+            to.hits.insert(hit::ARCHIVE_BYTES.to_string());
             false
         }
     }
@@ -1571,25 +1539,21 @@ pub fn entries(
                 hits.insert(hit::ARCHIVE_BYTES.to_string());
                 return Ok(false);
             };
+            let mut to = Out {
+                limits,
+                budget,
+                hits,
+                visit,
+            };
             Ok(match kind {
-                Kind::Tar => tar(&mut Held(data), limits, budget, hits, visit),
+                Kind::Tar => tar(&mut Held(data), &mut to),
                 Kind::Gzip => gzip(data, &name, limits, budget, hits, visit),
                 Kind::Zstandard => zstandard(data, &name, limits, budget, hits, visit),
-                _ => {
-                    let mut out = old::Out {
-                        limits,
-                        budget,
-                        hits,
-                        visit,
-                    };
-                    match kind {
-                        Kind::Compress => old::compressed(data, &name, &mut out),
-                        Kind::Cpio => old::cpio(data, &mut out),
-                        Kind::Rpm => old::rpm(data, &mut out),
-                        Kind::Debian => debian::read(data, &mut out),
-                        _ => old::cabinet(data, &mut out),
-                    }
-                }
+                Kind::Compress => old::compressed(data, &name, &mut to),
+                Kind::Cpio => old::cpio(&mut Held(data), &mut to),
+                Kind::Rpm => old::rpm(&mut Held(data), &mut to),
+                Kind::Debian => debian::read(&mut Held(data), &mut to),
+                _ => old::cabinet(data, &mut to),
             })
         }
     }
@@ -1676,6 +1640,35 @@ pub(crate) mod testing {
         file
     }
 
+    /// A Debian package with these members behind its version.
+    pub(crate) fn debian(members: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut file = b"!<arch>\n".to_vec();
+        let version = ("debian-binary", b"2.0\n".as_slice());
+        for (name, content) in [version].iter().chain(members) {
+            let size = content.len();
+            let head = format!(
+                "{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n",
+                0, 0, 0, 100_644
+            );
+            file.extend_from_slice(head.as_bytes());
+            file.extend_from_slice(content);
+            if size % 2 == 1 {
+                file.push(b'\n');
+            }
+        }
+        file
+    }
+
+    /// Bytes that are no text and that no program packs well.
+    pub(crate) fn filler(length: usize) -> Vec<u8> {
+        let mut state = 7u32;
+        let mut next = || {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            state.to_be_bytes()[1]
+        };
+        (0..length).map(|_| next()).collect()
+    }
+
     /// A frame of Zstandard around some content, which is not compressed.
     pub(crate) fn zstandard(content: &[u8]) -> Vec<u8> {
         super::zstd::stored(content)
@@ -1713,16 +1706,17 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::{gzip as make_gzip, tar as make_tar, zip_deflated, zip_stored};
+    use super::old::tests::newc as old_cpio;
+    use super::testing::{filler, gzip as make_gzip, tar as make_tar, zip_deflated, zip_stored};
     use super::*;
 
     /// The entries seen, whether the archive was read whole, and the limits reached.
     type Listed = (Vec<(String, Vec<u8>)>, bool, BTreeSet<String>);
 
-    /// A tar file is read in both ways, and both have to give the same.
+    /// A tar or cpio file is read in both ways, and both have to give the same.
     fn list(name: &str, bytes: &[u8], limits: &Limits) -> Listed {
         let held = list_held(name, bytes, limits);
-        if kind(bytes) == Some(Kind::Tar) {
+        if matches!(kind(bytes), Some(Kind::Tar | Kind::Cpio)) {
             assert_eq!(held, list_passing(name, bytes, limits), "passing by");
         }
         held
@@ -1764,29 +1758,48 @@ mod tests {
 
     /// The same archive, read while it passes by.
     fn list_passing(name: &str, bytes: &[u8], limits: &Limits) -> Listed {
-        /// Reads the tar file that a gzip file holds as well.
-        struct Taker<'l>(Vec<(String, Vec<u8>)>, &'l Limits, BTreeSet<String>, bool);
+        /// Reads the tar file that a packed file holds as well.
+        struct Taker<'l> {
+            limits: &'l Limits,
+            packed: bool,
+            seen: Vec<(String, Vec<u8>)>,
+            whole: bool,
+            hits: BTreeSet<String>,
+        }
         impl Visitor for Taker<'_> {
             fn file(&mut self, name: &str, content: Vec<u8>, _: &mut Budget) {
-                self.0.push((name.to_string(), content));
+                self.seen.push((name.to_string(), content));
             }
             fn large(&mut self, name: &str, content: &mut dyn Read, budget: &mut Budget) -> bool {
                 let mut held = Vec::new();
-                self.3 &= content.read_to_end(&mut held).is_ok();
-                if kind(&held) != Some(Kind::Tar) {
-                    return false;
+                self.whole &= content.read_to_end(&mut held).is_ok();
+                match kind(&held) {
+                    Some(Kind::Tar | Kind::Cpio) if self.packed => {
+                        let (inside, whole, hits) = list(name, &held, self.limits);
+                        self.seen.extend(inside);
+                        self.whole &= whole;
+                        self.hits.extend(hits);
+                        budget.entries > 0
+                    }
+                    Some(Kind::Tar | Kind::Cpio | Kind::Gzip | Kind::Zstandard) => {
+                        self.seen.push((name.to_string(), held));
+                        true
+                    }
+                    _ => false,
                 }
-                let (inside, whole, hits) = list(name, &held, self.1);
-                self.0.extend(inside);
-                self.2.extend(hits);
-                self.3 &= whole;
-                budget.entries > 0
             }
         }
-        let mut taker = Taker(Vec::new(), limits, BTreeSet::new(), true);
+        let outer = kind(bytes).expect("an archive");
+        let mut taker = Taker {
+            limits,
+            packed: matches!(outer, Kind::Gzip | Kind::Zstandard),
+            seen: Vec::new(),
+            whole: true,
+            hits: BTreeSet::new(),
+        };
         let mut hits = BTreeSet::new();
         let whole = passing(
-            kind(bytes).expect("an archive"),
+            outer,
             name,
             &mut Dribble(bytes, 3),
             limits,
@@ -1794,8 +1807,8 @@ mod tests {
             &mut hits,
             &mut taker,
         );
-        hits.extend(taker.2);
-        (taker.0, whole && taker.3, hits)
+        hits.extend(taker.hits);
+        (taker.seen, whole && taker.whole, hits)
     }
 
     #[test]
@@ -1829,6 +1842,130 @@ mod tests {
         for case in &cases {
             // It compares the two ways.
             list("a.tar", case, &limits);
+        }
+    }
+
+    #[test]
+    fn a_cpio_file_that_passes_by_gives_the_same_as_one_that_is_held() {
+        let limits = Limits::default();
+        let bodies: Vec<Vec<u8>> = [0, 1, 3, 4, 511, 5_000].into_iter().map(filler).collect();
+        let files: Vec<(String, &[u8])> = bodies
+            .iter()
+            .enumerate()
+            .map(|(i, body)| (format!("d/{i}"), body.as_slice()))
+            .collect();
+        let borrowed: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), *b)).collect();
+        let whole = old_cpio(&borrowed);
+        assert_eq!(list("a.cpio", &whole, &limits).0.len(), 6);
+        let mut cases = vec![whole.clone()];
+        cases.extend(
+            (0..whole.len())
+                .step_by(97)
+                .skip(2)
+                .map(|n| whole[..n].to_vec()),
+        );
+        // Padding, a second archive, a packed one and something else behind it.
+        for more in [
+            vec![0u8; 700],
+            [vec![0u8; 512], whole.clone()].concat(),
+            [vec![0u8; 3], make_gzip(None, &whole)].concat(),
+            make_tar(&[("late", b"content")]),
+            b"FILLER".to_vec(),
+        ] {
+            cases.push([whole.as_slice(), &more].concat());
+        }
+        for case in &cases {
+            // It compares the two ways.
+            list("a.cpio", case, &limits);
+        }
+    }
+
+    /// As a rule 1,000 bytes of a file are held, and 50,000 where there is
+    /// room for them.
+    fn narrow() -> Limits {
+        Limits {
+            archive_max_entry_bytes: 1_000,
+            archive_max_large_bytes: 50_000,
+            ..Limits::default()
+        }
+    }
+
+    #[test]
+    fn a_large_file_is_handed_on_whole_while_there_is_room_for_it() {
+        type Pack = fn(&[(&str, &[u8])]) -> Vec<u8>;
+        let packs: [(&str, Pack); 5] = [
+            ("a.tar", make_tar),
+            ("a.zip", zip_stored),
+            ("b.zip", zip_deflated),
+            ("a.cpio", old_cpio),
+            ("a.asar", electron::example),
+        ];
+        let contents =
+            |seen: &[(String, Vec<u8>)]| seen.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>();
+        for (name, pack) in packs {
+            let large = filler(20_000);
+            let (seen, whole, hits) = list(
+                name,
+                &pack(&[("large", &large), ("small", b"small"), ("second", &large)]),
+                &narrow(),
+            );
+            assert!(whole && hits.is_empty(), "{name}: {hits:?}");
+            assert!(
+                contents(&seen) == [large.clone(), b"small".to_vec(), large],
+                "{name}"
+            );
+            let (seen, whole, hits) = list(
+                name,
+                &pack(&[("large", &filler(50_001)), ("small", b"small")]),
+                &narrow(),
+            );
+            assert!(!whole && hits.contains(hit::ARCHIVE_BYTES), "{name}");
+            assert_eq!(contents(&seen), [b"small".to_vec()], "{name}");
+        }
+    }
+
+    /// The size of what a packed file holds is not known before it is unpacked.
+    #[test]
+    fn the_large_content_of_a_packed_file_is_handed_on_when_it_is_no_text() {
+        type Pack = fn(&[u8]) -> Vec<u8>;
+        let packs: [(&str, Pack); 2] = [
+            ("a.gz", |content| make_gzip(None, content)),
+            ("a.zst", testing::zstandard),
+        ];
+        for (name, pack) in packs {
+            for way in [list_held, list_passing] {
+                let content = filler(30_000);
+                let (seen, whole, hits) = way(name, &pack(&content), &narrow());
+                assert!(whole && hits.is_empty(), "{name}: {hits:?}");
+                assert!(seen.len() == 1 && seen[0].1 == content, "{name}");
+                for content in [filler(50_001), b"a line of text\n".repeat(200)] {
+                    let (seen, whole, hits) = way(name, &pack(&content), &narrow());
+                    assert!(!whole && hits.contains(hit::ARCHIVE_BYTES), "{name}");
+                    assert!(seen.is_empty(), "{name}");
+                }
+            }
+        }
+    }
+
+    /// No more than 1,000 bytes are reserved for a file that states a size of
+    /// thousands and has them not.
+    #[test]
+    fn a_large_file_that_is_cut_off_is_not_handed_on() {
+        for (name, whole) in [
+            (
+                "a.tar",
+                make_tar(&[("a", b"first"), ("b", &filler(20_000))]),
+            ),
+            (
+                "a.cpio",
+                old_cpio(&[("a", b"first"), ("b", &filler(20_000))]),
+            ),
+        ] {
+            for kept in [900, 5_000, 20_000] {
+                let (seen, complete, _) = list(name, &whole[..kept], &narrow());
+                assert_eq!(seen, [("a".to_string(), b"first".to_vec())], "{name}");
+                assert!(!complete, "{name}");
+            }
         }
     }
 
@@ -1903,7 +2040,8 @@ mod tests {
             &mut hits,
             &mut Count(&mut read),
         ));
-        assert!(read <= 4 << 20, "{read}");
+        // One byte more shows that there is more than is allowed.
+        assert!(read <= (4 << 20) + 1, "{read}");
         assert!(hits.contains(hit::ARCHIVE_BYTES));
         // A file on disk that is too large to be held may unpack to more.
         let large = Budget::of_size(&limits, 1 << 40);
@@ -2400,6 +2538,7 @@ mod tests {
         let big = vec![0u8; 8 * 1024 * 1024];
         let limits = Limits {
             archive_max_entry_bytes: 1024 * 1024,
+            archive_max_large_bytes: 1024 * 1024,
             ..Limits::default()
         };
         let (seen, complete, hits) = list("bomb.gz", &make_gzip(None, &big), &limits);
@@ -2539,10 +2678,12 @@ mod tests {
         let mut hits = BTreeSet::new();
         let whole = super::tar(
             &mut super::Held(&file),
-            &limits,
-            &mut Budget::new(&limits),
-            &mut hits,
-            &mut |name: &str, data: Vec<u8>| names.push((name.to_string(), data)),
+            &mut super::Out {
+                limits: &limits,
+                budget: &mut Budget::new(&limits),
+                hits: &mut hits,
+                visit: &mut |name: &str, data: Vec<u8>| names.push((name.to_string(), data)),
+            },
         );
         assert!(whole);
         assert_eq!(

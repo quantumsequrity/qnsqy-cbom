@@ -345,6 +345,9 @@ pub struct Found {
     pub relations: Vec<Relation>,
     /// Set when a size or count limit cut the reading of this file short
     pub partly_read: bool,
+    /// Set when there were more entries than are taken from one file, so that
+    /// one that is here may point at one that is not
+    pub cut: bool,
     /// Set for a compiled program whose tables were read
     pub program_read: bool,
     /// The kind of an older program that is not taken apart
@@ -453,6 +456,7 @@ impl Found {
             self.assets.push(asset);
         } else {
             self.partly_read = true;
+            self.cut = true;
         }
         id
     }
@@ -491,9 +495,11 @@ impl Found {
         self.assets.append(&mut other.assets);
         self.relations.append(&mut other.relations);
         self.partly_read |= other.partly_read;
+        self.cut |= other.cut;
         if self.assets.len() > MOST_IN_A_FILE {
             self.assets.truncate(MOST_IN_A_FILE);
             self.partly_read = true;
+            self.cut = true;
         }
         self.program_read |= other.program_read;
         self.not_taken_apart = self.not_taken_apart.or(other.not_taken_apart);
@@ -749,6 +755,23 @@ impl Inventory {
                         .properties
                         .insert(SECRET_SAME_AS.to_string(), first.clone());
                 }
+            }
+        }
+    }
+
+    /// Take out of every asset what it says of assets that are not in the
+    /// inventory. A limit can cut a list between two that belong together.
+    pub fn forget_missing(&mut self) {
+        let missing: BTreeSet<String> = self
+            .assets
+            .values()
+            .flat_map(Asset::references)
+            .filter(|reference| !self.assets.contains_key(*reference))
+            .map(str::to_string)
+            .collect();
+        if !missing.is_empty() {
+            for asset in self.assets.values_mut() {
+                asset.forget(&missing);
             }
         }
     }
@@ -1248,7 +1271,7 @@ pub fn strongest_basis<'a>(assets: impl Iterator<Item = &'a Asset>) -> Option<Ba
 mod tests {
     use super::*;
     use crate::model::algorithm::{AlgorithmSpec, Family};
-    use crate::model::asset::{Function, Occurrence};
+    use crate::model::asset::{Function, MaterialAsset, Occurrence, Related};
 
     fn rsa(location: &str, basis: Basis) -> Asset {
         Asset::algorithm(
@@ -1646,5 +1669,41 @@ mod tests {
         one.absorb(found);
         assert_eq!(one.assets.len(), MOST_IN_A_FILE);
         assert!(one.partly_read);
+    }
+
+    /// A limit can cut a list between two entries that belong together. What
+    /// is left says nothing of the one that is not here.
+    #[test]
+    fn an_entry_forgets_what_a_limit_left_out() {
+        let kept = rsa("a.pem", Basis::Read);
+        let left_out = "crypto/key/missing";
+        let mut key = Asset::new(
+            "crypto/key/private".to_string(),
+            "RSA private key".to_string(),
+            AssetKind::Material(Box::new(MaterialAsset::new(MaterialType::PrivateKey))),
+            Basis::Read,
+            Occurrence::at("a.pem"),
+        );
+        let AssetKind::Material(material) = &mut key.kind else {
+            panic!("not a key")
+        };
+        material.algorithm = Some(left_out.to_string());
+        material.related = [left_out, kept.bom_ref.as_str()]
+            .map(|reference| Related::new("publicKey", reference))
+            .to_vec();
+        let mut inv = Inventory::new(10);
+        inv.insert(kept);
+        inv.insert(key);
+        inv.finish();
+        assert_eq!(inv.dangling_references().len(), 1);
+        inv.forget_missing();
+        assert!(inv.dangling_references().is_empty());
+        assert_eq!(inv.len(), 2);
+        let held = inv.assets().find_map(|asset| match &asset.kind {
+            AssetKind::Material(material) => Some(material),
+            _ => None,
+        });
+        assert_eq!(held.unwrap().related.len(), 1);
+        assert!(held.unwrap().algorithm.is_none());
     }
 }

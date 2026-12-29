@@ -515,6 +515,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest",
+]
+
+[[package]]
+name = "md2"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f4f0f3ed25ff4f8d8d102288d92f900efc202661c884cf67dfe4f0d07c43d1f"
+dependencies = [
+ "digest",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -702,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "qnsqy-cbom"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64",
  "clap",
@@ -710,6 +729,8 @@ dependencies = [
  "jsonschema",
  "landlock",
  "libc",
+ "md-5",
+ "md2",
  "miniz_oxide",
  "regex",
  "serde",

@@ -254,6 +254,12 @@ mod tests {
                 "org.bouncycastle:bcprov-jdk18on",
                 Some("Bouncy Castle for Java"),
             ),
+            // Also one that only the registry of Jenkins has.
+            (
+                Registry::Maven,
+                "org.jenkins-ci:trilead-ssh2",
+                Some("Trilead SSH-2"),
+            ),
             (
                 Registry::NuGet,
                 "bouncycastle.cryptography",

@@ -117,16 +117,23 @@
       "description": "The limits of a scan",
       "required": [
         "files",
+        "entries",
         "fileBytes",
         "folderDepth",
         "archiveDepth",
         "archiveEntries",
-        "archiveBytes"
+        "archiveBytes",
+        "archiveLargeBytes"
       ],
       "properties": {
         "files": {
           "type": "integer",
           "description": "Files that are looked at",
+          "minimum": 0
+        },
+        "entries": {
+          "type": "integer",
+          "description": "Different entries that are kept",
           "minimum": 0
         },
         "fileBytes": {
@@ -152,6 +159,11 @@
         "archiveBytes": {
           "type": "integer",
           "description": "Bytes that are unpacked from one archive",
+          "minimum": 0
+        },
+        "archiveLargeBytes": {
+          "type": "integer",
+          "description": "Bytes of large files in archives that are held in memory at one time",
           "minimum": 0
         }
       }

@@ -80,6 +80,15 @@ pub struct FormatArgs {
     pub format: Option<String>,
 }
 
+/// The number of `--max-entries`: at least one.
+fn most_entries(text: &str) -> std::result::Result<usize, String> {
+    match text.parse() {
+        Ok(0) => Err("at least 1".to_string()),
+        Ok(most) => Ok(most),
+        Err(_) => Err("not a number of entries".to_string()),
+    }
+}
+
 /// Whether a result is asked for as JSON, where text is the other choice.
 fn wants_json(format: Option<&str>, what: &str) -> Result<bool> {
     match format.map(str::to_ascii_lowercase).as_deref() {
@@ -254,6 +263,13 @@ pub struct ScanArgs {
     /// `qnsqy-cbom doctor` shows
     #[arg(long, value_name = "N")]
     pub max_files: Option<u64>,
+
+    /// Keep at most this many different entries, 100000 when nothing is given.
+    /// A scan that finds more ends there, and says that it is not whole (with
+    /// --strict: exit code 3). The two halves of a hybrid algorithm come on
+    /// top. Each entry takes some memory
+    #[arg(long, value_name = "N", value_parser = most_entries)]
+    pub max_entries: Option<usize>,
 
     /// Read files up to this size whole, in bytes; of a larger text only the
     /// start is read, of any other file its start and its end

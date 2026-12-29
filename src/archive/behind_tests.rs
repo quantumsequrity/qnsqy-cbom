@@ -272,6 +272,7 @@ fn an_archive_of_electron_with_wrong_places_is_read_in_part() {
     assert!(!read(cut, &limits).0);
     let small = Limits {
         archive_max_entry_bytes: 4,
+        archive_max_large_bytes: 4,
         ..Limits::default()
     };
     assert_eq!(

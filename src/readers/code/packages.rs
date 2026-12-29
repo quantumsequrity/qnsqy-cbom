@@ -448,7 +448,27 @@ impl<'a> Code<'a> {
             }
         }
         let origin = self.origin(parts, start, at);
+        let of_a_library = matches!(origin, Origin::Library(_));
+        let (cut, known) = (self.cut.get(), self.finds.len());
         let arguments = self.arguments(called);
+        self.call_of_javascript(at, parts, origin, &arguments);
+        // `describe('all', () => { ... })`: each call inside the brackets of
+        // something else is looked at by itself, however long they are.
+        if !of_a_library && self.finds.len() == known {
+            self.cut.set(cut);
+        }
+    }
+
+    fn call_of_javascript(
+        &mut self,
+        at: usize,
+        parts: &[&'a str],
+        origin: Origin,
+        arguments: &[Range<usize>],
+    ) {
+        let Some(last) = parts.last().copied() else {
+            return;
+        };
         let owner = parts
             .len()
             .checked_sub(2)
@@ -467,16 +487,16 @@ impl<'a> Code<'a> {
                     .iter()
                     .any(|part| part.to_ascii_lowercase().contains("crypto"))
                 || parts.len() == 2;
-            self.call_of_the_web(at, last, &arguments, certain);
+            self.call_of_the_web(at, last, arguments, certain);
             return;
         }
         match origin {
             Origin::Library(path) if path.first().is_some_and(|name| tokens::is_package(name)) => {
-                self.token_call_of_javascript(at, &path, &arguments);
+                self.token_call_of_javascript(at, &path, arguments);
             }
             Origin::Library(path) => {
-                if let Some(called) = self.call_of_a_package(at, &path, &arguments) {
-                    self.take_with_its_work(at, called, &path, &arguments);
+                if let Some(called) = self.call_of_a_package(at, &path, arguments) {
+                    self.take_with_its_work(at, called, &path, arguments);
                 }
             }
             // A function or an object that the file defines, or one of a
@@ -484,8 +504,8 @@ impl<'a> Code<'a> {
             Origin::Other => {}
             Origin::Given if parts.len() == 1 => {}
             _ if parts.first() == Some(&"this") && self.own.contains(last) => {}
-            Origin::Given => self.by_its_name(at, parts, &arguments, true),
-            Origin::Unknown => self.by_its_name(at, parts, &arguments, false),
+            Origin::Given => self.by_its_name(at, parts, arguments, true),
+            Origin::Unknown => self.by_its_name(at, parts, arguments, false),
         }
     }
 

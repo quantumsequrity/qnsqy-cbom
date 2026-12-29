@@ -1,6 +1,6 @@
 [package]
 name = "qnsqy-cbom"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 # The oldest Rust that builds it. The library `time` sets it: its versions
 # before 0.3.47 have the security notice RUSTSEC-2026-0009, and from there on
@@ -33,9 +33,12 @@ base64 = "0.22"
 # Hash functions for fingerprints and stable identifiers. The tool holds no
 # encryption, signing or key generation code.
 sha2 = "0.10"
-# SHA-1 is used for one thing: the fingerprint and key ID that the OpenPGP
-# format itself defines for version 4 keys. It protects nothing.
+# SHA-1, MD5 and MD2 protect nothing here. SHA-1 gives the fingerprint and key
+# ID that the OpenPGP format itself defines for version 4 keys, and all three
+# are used to try the signature of an old certificate on itself.
 sha1 = "0.10"
+md-5 = "0.10"
+md2 = "0.10"
 # X.509 certificates, requests and revocation lists, parsing only. The one
 # signature that this tool tries, of a certificate on itself, is not tried
 # with this crate (src/readers/x509.rs).

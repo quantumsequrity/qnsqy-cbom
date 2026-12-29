@@ -1,6 +1,6 @@
 //! The algorithms of SSH that a program asks for by their names: libssh and
 //! libssh2 in C, JSch in Java, `golang.org/x/crypto/ssh` in Go, and the
-//! command `ssh` in scripts.
+//! command `ssh` in scripts. For JSch also the keys that a program makes.
 //!
 //! The names are those of the settings of OpenSSH and are read by the same
 //! table. A list that begins with `-` takes something out of the default and
@@ -8,7 +8,8 @@
 //!
 //! Sources, read on 22 December 2026: libssh, `ssh_options_set` and
 //! `src/options.c`; libssh2, `libssh2_session_method_pref(3)` and
-//! `libssh2.h`; JSch (com.github.mwiede), `JSch.java` and `Session.java`;
+//! `libssh2.h`; JSch (com.github.mwiede), `JSch.java`, `Session.java` and
+//! `KeyPair.java`, the last one also as in com.jcraft 0.1.55;
 //! `golang.org/x/crypto/ssh` 0.52, `common.go` and `keys.go`; OpenSSH,
 //! `ssh(1)` and `ssh_config(5)`.
 
@@ -16,9 +17,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use super::split::Kind;
-use super::{said, Code, Find, Language, Value, IN_A_KEY_EXCHANGE};
-use crate::knowledge::ssh_names;
-use crate::model::AlgorithmSpec;
+use super::{said, Code, Find, Language, Outcome, Value, IN_A_KEY_EXCHANGE};
+use crate::knowledge::{names, ssh_names};
+use crate::model::{AlgorithmSpec, Function};
 
 /// What a list holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,6 +240,9 @@ impl Code<'_> {
                 {
                     self.list_of_jsch(at);
                 }
+                Language::Java if word == "genKeyPair" && self.is_sign(at + 1, "(") => {
+                    self.key_of_jsch(at);
+                }
                 Language::Go => {
                     if let Some((_, what)) = OF_GO.iter().find(|(name, _)| *name == word) {
                         self.list_of_go(at, *what);
@@ -296,6 +300,40 @@ impl Code<'_> {
             let symbol = self.text(at).to_string();
             self.list_of_ssh(at, *what, &text, &symbol);
         }
+    }
+
+    /// `KeyPair.genKeyPair(jsch, KeyPair.RSA, 2048)`. Without a size the
+    /// library takes 1024 bits (`KeyPair.java`).
+    fn key_of_jsch(&mut self, at: usize) {
+        if !matches!(self.path(at).0.as_slice(), [.., "KeyPair", "genKeyPair"]) {
+            return;
+        }
+        let arguments = self.arguments(at);
+        let Some(kind) = arguments.get(1).map(|part| self.text(part.end - 1)) else {
+            return;
+        };
+        let size = match arguments.get(2).cloned() {
+            Some(part) => match self.value(part, 0) {
+                Value::Number(size) => Some(size),
+                _ => None,
+            },
+            None => Some(1024),
+        };
+        let name = match (kind, size) {
+            ("ECDSA", Some(size @ (256 | 384 | 521))) => format!("ECDSA-P-{size}"),
+            ("RSA" | "DSA" | "ECDSA" | "ED25519" | "ED448", _) => kind.to_string(),
+            _ => String::new(),
+        };
+        let outcome = match names::parse(&name) {
+            Some(spec) if matches!(kind, "RSA" | "DSA") => {
+                let size = size.filter(|size| (512..=16_384).contains(size));
+                Outcome::Known(size.map_or_else(|| spec.clone(), |size| spec.clone().bits(size)))
+            }
+            Some(spec) => Outcome::Known(spec),
+            None => Outcome::AtRunTime,
+        };
+        let symbol = "KeyPair.genKeyPair".to_string();
+        self.settle(at, outcome, Some(Function::Keygen), symbol);
     }
 
     /// `KeyExchanges: []string{"...", ssh.InsecureKeyExchangeDH1SHA1}` and
@@ -447,6 +485,50 @@ mod tests {
         // The same words without the library.
         let other = "class A { void f(Map s) {\n s.put(\"cipher.c2s\", \"3des-cbc\");\n} }\n";
         assert!(found("A.java", other).is_empty());
+    }
+
+    #[test]
+    fn keys_that_jsch_makes() {
+        let of = |call: &str| {
+            let text = format!(
+                "import com.jcraft.jsch.*;\nclass A {{ KeyPair f(JSch jsch, int n) throws JSchException {{\n return {call};\n}} }}\n"
+            );
+            found("A.java", &text)
+        };
+        for (call, want) in [
+            ("KeyPair.genKeyPair(jsch, KeyPair.RSA, 4096)", "RSA-4096@3"),
+            ("KeyPair.genKeyPair(jsch, KeyPair.RSA, n)", "RSA@3"),
+            // The library takes 1024 bits where the call gives no size.
+            ("KeyPair.genKeyPair(new JSch(), KeyPair.RSA)", "RSA-1024@3"),
+            ("KeyPair.genKeyPair(jsch, KeyPair.DSA)", "DSA-1024@3"),
+            (
+                "KeyPair.genKeyPair(jsch, KeyPair.ECDSA, 384)",
+                "ECDSA-P-384@3",
+            ),
+            ("KeyPair.genKeyPair(jsch, KeyPair.ECDSA, n)", "ECDSA@3"),
+            ("KeyPair.genKeyPair(jsch, KeyPair.ED25519)", "Ed25519@3"),
+            (
+                "com.jcraft.jsch.KeyPair.genKeyPair(jsch, com.jcraft.jsch.KeyPair.ED448, 0)",
+                "Ed448@3",
+            ),
+        ] {
+            assert_eq!(of(call), [want], "{call}");
+        }
+        // The kind is chosen while the program runs.
+        let open = of("KeyPair.genKeyPair(jsch, n, 2048)");
+        assert!(
+            open.len() == 1 && open[0].starts_with("Unknown"),
+            "{open:?}"
+        );
+        // Other classes, and the same words without the library.
+        for call in [
+            "Keys.genKeyPair(jsch, KeyPair.RSA)",
+            "KeyPair.load(jsch, a, b)",
+        ] {
+            assert!(of(call).is_empty(), "{call}");
+        }
+        let own = "class A { void f(int n) {\n KeyPair.genKeyPair(a, KeyPair.RSA, 1024);\n} }\n";
+        assert!(found("A.java", own).is_empty());
     }
 
     #[test]

@@ -358,6 +358,21 @@ fn compressed_message() -> Vec<u8> {
     file
 }
 
+/// A package with one setting in it and one program.
+fn debian_package() -> Vec<u8> {
+    use archive::testing::{debian, gzip, tar};
+    let program = readers::program::calling(&["MD5_Init"]);
+    let files: [(&str, &[u8]); 2] = [
+        ("./etc/a.conf", b"ssl_protocols TLSv1;\n"),
+        ("./usr/bin/a", &program),
+    ];
+    let control = gzip(None, &tar(&[("./md5sums", b"")]));
+    debian(&[
+        ("control.tar.gz", &control),
+        ("data.tar.gz", &gzip(None, &tar(&files))),
+    ])
+}
+
 pub(crate) fn examples() -> Vec<(&'static str, Vec<u8>)> {
     let mut list = common_examples();
     list.extend(crate::readers::oldkeys::tests::all_kinds());
@@ -378,6 +393,7 @@ pub(crate) fn examples() -> Vec<(&'static str, Vec<u8>)> {
     list.extend(archive::disk_images());
     list.extend(archive::behind_examples());
     list.extend(archive::ar_examples());
+    list.push(("tool.deb", debian_package()));
     list.extend(readers::winreg::examples());
     list.extend(readers::packages::tests::examples());
     list
@@ -648,12 +664,12 @@ fn a_file_that_repeats_itself_is_read_in_bounded_time() {
         now_unix: 1_800_000_000,
     };
     for (name, text) in files {
-        let started = std::time::Instant::now();
+        let started = crate::worktime::used();
         let mut view = FileView::from_bytes(name, text.into_bytes(), &limits);
         let (found, error) = readers::read_file(&mut view, &cx);
         assert!(error.is_none(), "{name}");
         assert!(found.assets.len() <= crate::model::MOST_IN_A_FILE, "{name}");
-        let took = started.elapsed();
+        let took = crate::worktime::used() - started;
         assert!(took.as_secs() < 40, "{name}: {took:?}");
     }
 }
@@ -747,6 +763,51 @@ fn repeated_and_nested_code_has_bounded_cost_in_every_language() {
     }
 }
 
+/// A limit can cut the entries of a scan at any place, also between two that
+/// belong together. What is left is still a valid document.
+#[test]
+fn a_scan_that_is_cut_at_any_entry_gives_a_valid_document() {
+    use crate::output::{render, Format, RenderOptions};
+    let dir = tempfile::tempdir().unwrap();
+    for (index, (name, bytes)) in examples().into_iter().enumerate() {
+        let path = dir.path().join(format!("{index:03}")).join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let root = [dir.path().to_path_buf()];
+    let mut options = crate::scan::ScanOptions::at(1_800_000_000);
+    options.limits.deep = true;
+    let all = crate::scan::scan(&root, &options).unwrap();
+    assert!(!all.scan.limits_hit.contains(crate::limits::hit::ENTRIES));
+    assert!(all.len() > 100, "{}", all.len());
+    let written = RenderOptions {
+        timestamp: "2027-01-15T08:00:00Z".to_string(),
+        serial: None,
+        reproducible: true,
+        tool_sha256: None,
+        findings_as_vulnerabilities: true,
+    };
+    let mut most = 1;
+    while most < all.len() {
+        options.limits.max_entries = most;
+        let cut = crate::scan::scan(&root, &options).unwrap();
+        assert!(
+            cut.scan.limits_hit.contains(crate::limits::hit::ENTRIES),
+            "{most}"
+        );
+        // What the scan adds itself, such as the parts of a hybrid, comes on top.
+        assert!(
+            cut.len() >= most.min(all.len()) / 2 && cut.len() < all.len(),
+            "{most}"
+        );
+        for format in [Format::CycloneDx, Format::CycloneDx16, Format::Spdx301] {
+            let document = render(&cut, format, &written);
+            assert!(document.is_ok(), "{most}: {:?}", document.err());
+        }
+        most += 1 + most / 6;
+    }
+}
+
 #[test]
 fn every_example_is_read_as_it_is() {
     let limits = deep_limits();
@@ -776,6 +837,7 @@ fn damaged_files_do_not_make_a_reader_fail() {
     let limits = Limits {
         // Small limits, so that a damaged archive cannot ask for much.
         archive_max_entry_bytes: 256 * 1024,
+        archive_max_large_bytes: 512 * 1024,
         archive_max_total_bytes: 1024 * 1024,
         deep: true,
         ..Limits::default()

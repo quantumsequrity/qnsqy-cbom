@@ -655,6 +655,30 @@ mod tests {
         }
     }
 
+    /// A key is derived with a context, and the settings of the context name
+    /// the function. The kind that it was made for may be a number.
+    #[test]
+    fn a_setting_of_a_context_names_the_function_that_derives_a_key() {
+        for (names, algorithm) in [
+            (
+                "EVP_PKEY_CTX_set_hkdf_md EVP_PKEY_CTX_set1_hkdf_key EVP_PKEY_CTX_set1_hkdf_salt \
+                 EVP_PKEY_CTX_add1_hkdf_info EVP_PKEY_CTX_set_hkdf_mode",
+                "HKDF",
+            ),
+            (
+                "EVP_PKEY_CTX_set1_scrypt_salt EVP_PKEY_CTX_set_scrypt_N \
+                 EVP_PKEY_CTX_set_scrypt_r EVP_PKEY_CTX_set_scrypt_p",
+                "scrypt",
+            ),
+        ] {
+            for name in names.split_ascii_whitespace() {
+                let row = function(name).expect(name);
+                assert_eq!(row.algorithm, algorithm, "{name}");
+                assert_eq!(row.function, Some(Function::Keyderive), "{name}");
+            }
+        }
+    }
+
     #[test]
     fn functions_of_old_and_new_libraries_are_known() {
         for (name, algorithm, function_of) in [

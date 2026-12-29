@@ -96,6 +96,16 @@ pub(super) fn holding(text: &[u8]) -> Vec<u8> {
     program.bytes()
 }
 
+/// A program that takes these functions from OpenSSL.
+pub(crate) fn calling(imports: &[&str]) -> Vec<u8> {
+    let program = Elf {
+        libraries: &["libcrypto.so.3"],
+        imports,
+        ..Elf::default()
+    };
+    program.bytes()
+}
+
 const TEXTS_AT: usize = 0x400;
 const NAMES_AT: usize = 0x800;
 const SYMBOLS_AT: usize = 0x1000;

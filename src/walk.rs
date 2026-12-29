@@ -484,8 +484,13 @@ mod tests {
     fn a_file_that_icloud_has_taken_away_is_named() {
         let dir = tree();
         let at = |name: &str| dir.path().join(name);
-        std::fs::write(at("b/.server.key.icloud"), b"bplist00\xd3\x01\x02").unwrap();
-        // Not one of them: a file of text, and one with no name.
+        let left = b"bplist00\xd3\x01\x02\x03\x04\x05\x06\x5cNSURLNameKey\x5aserver.key";
+        std::fs::write(at("b/.server.key.icloud"), left).unwrap();
+        // Not one of them: files of text, one of which begins like a property
+        // list, another property list, and one with no name.
+        let config = b"bplist00\nssl_protocols TLSv1;\n";
+        std::fs::write(at("b/.nginx.conf.icloud"), config).unwrap();
+        std::fs::write(at("b/.other.icloud"), b"bplist00\xd1\x01\x02\x51a\x51b").unwrap();
         std::fs::write(at("b/.notes.icloud"), b"my notes").unwrap();
         std::fs::write(at("b/.icloud"), b"bplist00").unwrap();
         let options = WalkOptions::default();
@@ -494,7 +499,9 @@ mod tests {
             !seen.iter().any(|name| name.contains("server.key")),
             "{seen:?}"
         );
-        assert!(seen.contains(&"b/.notes.icloud".to_string()));
+        for name in ["nginx.conf", "other", "notes"] {
+            assert!(seen.contains(&format!("b/.{name}.icloud")), "{seen:?}");
+        }
         assert!(seen.contains(&"b/.icloud".to_string()));
         assert_eq!(facts.unreadable_total, 1);
         assert_eq!(facts.unreadable[0].path, "b/server.key");

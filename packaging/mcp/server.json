@@ -3,7 +3,7 @@
   "name": "io.github.quantumsequrity/qnsqy-cbom",
   "title": "qnsqy-cbom",
   "description": "Finds classical cryptography in files and says what to use instead: CBOM and migration plan, offline",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "websiteUrl": "https://github.com/quantumsequrity/qnsqy-cbom",
   "repository": {
     "url": "https://github.com/quantumsequrity/qnsqy-cbom",
@@ -20,7 +20,7 @@
     {
       "registryType": "npm",
       "identifier": "qnsqy-cbom",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "packageArguments": [
@@ -36,7 +36,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/quantumsequrity/qnsqy-cbom:1.1.0",
+      "identifier": "ghcr.io/quantumsequrity/qnsqy-cbom:1.2.0",
       "runtimeHint": "docker",
       "transport": { "type": "stdio" },
       "runtimeArguments": [

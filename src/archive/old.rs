@@ -5,39 +5,13 @@
 //! \[MS-CAB\] and \[MS-MCI\] (the MSZIP method); the RPM package format.
 
 use super::deflate::behind;
-use super::{append, label, take, BlockCount, Take};
-use crate::limits::{hit, Limits};
+use super::out::{goes_on, take, Out, Take};
+use super::passing::{Blocks, Held};
+use super::{append, label, BlockCount, Unpacked, CLOSED_START};
+use crate::limits::hit;
 use crate::parse::{be_u32, le_u16, le_u32};
 use miniz_oxide::inflate::core::DecompressorOxide;
-use std::collections::BTreeSet;
 use zeroize::Zeroizing;
-
-/// What is still allowed for one archive, and where its files go.
-pub(super) struct Out<'a> {
-    pub limits: &'a Limits,
-    pub budget: &'a mut super::Budget,
-    pub hits: &'a mut BTreeSet<String>,
-    pub visit: &'a mut dyn super::Visitor,
-}
-
-impl Out<'_> {
-    /// Hand on one file, when the limits allow it. `None` ends the archive.
-    pub(super) fn file(&mut self, name: &str, content: &[u8]) -> Option<bool> {
-        let size = content.len() as u64;
-        match take(size, self.limits, self.budget, self.hits) {
-            Take::Go(allowed) if size <= allowed => {
-                self.budget.bytes = self.budget.bytes.saturating_sub(size);
-                self.visit.file(name, content.to_vec(), self.budget);
-                Some(true)
-            }
-            Take::Go(_) | Take::Skip => {
-                self.hits.insert(hit::ARCHIVE_BYTES.to_string());
-                Some(false)
-            }
-            Take::Stop => None,
-        }
-    }
-}
 
 // ---------------------------------------------------------------- compress
 
@@ -53,10 +27,16 @@ struct Codes {
 }
 
 /// Unpack a file of `compress`: LZW, with codes that grow from 9 bits up to
-/// the number that the third byte states. Returns whether it went to the end.
-fn lzw(data: &[u8], limit: u64, out: &mut Zeroizing<Vec<u8>>) -> bool {
+/// the number that the third byte states. When more than `most` bytes come
+/// out, `more` says of those that are there how many there may be in all.
+fn lzw(
+    data: &[u8],
+    mut most: u64,
+    more: impl Fn(&[u8]) -> u64,
+    out: &mut Zeroizing<Vec<u8>>,
+) -> Unpacked {
     let (Some(flags), Some(body)) = (data.get(2), data.get(3..)) else {
-        return false;
+        return Unpacked::Damaged;
     };
     let widest = usize::from(flags & 0x1F);
     let clears = flags & 0x80 != 0;
@@ -81,7 +61,7 @@ fn lzw(data: &[u8], limit: u64, out: &mut Zeroizing<Vec<u8>>) -> bool {
             width += 1;
         }
         let Some(bytes) = body.get(at / 8..).filter(|b| b.len() * 8 >= at % 8 + width) else {
-            return true;
+            return Unpacked::Whole(data.len());
         };
         let bits = bytes
             .iter()
@@ -93,7 +73,7 @@ fn lzw(data: &[u8], limit: u64, out: &mut Zeroizing<Vec<u8>>) -> bool {
         let Some(old) = previous else {
             // The first code is a byte.
             let Ok(byte) = u8::try_from(code) else {
-                return false;
+                return Unpacked::Damaged;
             };
             first = byte;
             previous = Some(code);
@@ -112,25 +92,29 @@ fn lzw(data: &[u8], limit: u64, out: &mut Zeroizing<Vec<u8>>) -> bool {
         turned.clear();
         if code >= codes.next {
             if code > codes.next {
-                return false;
+                return Unpacked::Damaged;
             }
             turned.push(first);
             walk = old;
         }
         while walk >= 256 {
             let (Some(before), Some(last)) = (codes.before.get(walk), codes.last.get(walk)) else {
-                return false;
+                return Unpacked::Damaged;
             };
             if turned.len() > room {
-                return false;
+                return Unpacked::Damaged;
             }
             turned.push(*last);
             walk = usize::from(*before);
         }
         first = u8::try_from(walk).unwrap_or(0);
         turned.push(first);
-        if (out.len() + turned.len()) as u64 > limit {
-            return false;
+        let made = (out.len() + turned.len()) as u64;
+        if made > most {
+            most = more(out);
+            if made > most {
+                return Unpacked::TooLarge;
+            }
         }
         turned.reverse();
         append(out, &turned);
@@ -155,8 +139,16 @@ pub(super) fn compressed(data: &[u8], outer: &str, to: &mut Out<'_>) -> bool {
         Take::Skip | Take::Stop => return false,
     };
     let mut content = Zeroizing::new(Vec::new());
-    let whole = lzw(data, allowed, &mut content);
-    if !whole && content.len() as u64 + (1 << 16) > allowed {
+    let (limits, budget) = (to.limits, &*to.budget);
+    let more = |content: &[u8]| {
+        if goes_on(content, limits, budget) {
+            budget.large.min(budget.bytes)
+        } else {
+            allowed
+        }
+    };
+    let end = lzw(data, allowed, more, &mut content);
+    if end == Unpacked::TooLarge {
         to.hits.insert(hit::ARCHIVE_BYTES.to_string());
     }
     to.budget.bytes = to.budget.bytes.saturating_sub(content.len() as u64);
@@ -171,7 +163,7 @@ pub(super) fn compressed(data: &[u8], outer: &str, to: &mut Out<'_>) -> bool {
     };
     to.visit
         .file(&name, std::mem::take(&mut *content), to.budget);
-    whole
+    matches!(end, Unpacked::Whole(_))
 }
 
 // -------------------------------------------------------------------- cpio
@@ -179,6 +171,10 @@ pub(super) fn compressed(data: &[u8], outer: &str, to: &mut Out<'_>) -> bool {
 /// The mark of the binary form, which is a number of two bytes: lowest byte
 /// first, and highest byte first.
 const BINARY: [[u8; 2]; 2] = [[0xC7, 0x71], [0x71, 0xC7]];
+
+/// The most bytes in front of the content of an entry: its head, its name and
+/// what fills them up.
+const HEAD: usize = 110 + 4096 + 3;
 
 /// Whether an entry of a cpio archive starts here.
 pub(super) fn is_cpio(data: &[u8]) -> bool {
@@ -245,37 +241,57 @@ fn member(data: &[u8]) -> Option<Member> {
     })
 }
 
-pub(super) fn cpio(data: &[u8], to: &mut Out<'_>) -> bool {
-    let mut rest = data;
+/// The first byte from `at` on that is not zero. `None` when there is none.
+fn behind_zeros(data: &mut dyn Blocks, mut at: u64) -> Option<u64> {
+    loop {
+        let piece = data.up_to(at, CLOSED_START);
+        if piece.is_empty() {
+            return None;
+        }
+        let zeros = piece.iter().take_while(|b| **b == 0).count();
+        let all = zeros == piece.len();
+        at = at.checked_add(zeros as u64)?;
+        if !all {
+            return Some(at);
+        }
+    }
+}
+
+pub(super) fn cpio(data: &mut dyn Blocks, to: &mut Out<'_>) -> bool {
+    let mut at = 0u64;
     let mut whole = true;
     loop {
-        let Some(member) = member(rest) else {
+        let head = data.up_to(at, HEAD);
+        let Some(member) = member(head) else {
             return false;
         };
-        let name = rest
+        let name = head
             .get(member.name.0..member.name.0 + member.name.1)
             .map(label)
             .unwrap_or_default();
+        let place = |of: usize| at.checked_add(of as u64);
+        let (Some(start), Some(next)) = (place(member.start), place(member.next)) else {
+            return false;
+        };
         if name == "TRAILER!!!" {
             // Another archive may follow behind zero bytes, also a packed
             // one, as in the images that Linux starts from.
-            let behind = rest.get(member.next..).unwrap_or_default();
-            let zeros = behind.iter().take_while(|b| **b == 0).count();
-            rest = behind.get(zeros..).unwrap_or_default();
-            if rest.is_empty() {
+            let Some(more) = behind_zeros(data, next) else {
                 return whole;
-            }
-            if is_cpio(rest) {
+            };
+            at = more;
+            if is_cpio(data.up_to(at, HEAD)) {
                 continue;
             }
-            return to.file("behind the archive", rest) == Some(true) && whole;
+            return to.rest("behind the archive", data, at) == Some(true) && whole;
         }
-        let Some(content) = rest.get(member.start..member.start.saturating_add(member.size)) else {
+        let size = member.size as u64;
+        if !data.can_hold(start, size) {
             return false;
-        };
+        }
         // Only regular files have content that is a file.
         match member.mode & 0o170_000 {
-            0o100_000 => match to.file(&name, content) {
+            0o100_000 => match to.file(&name, data, start, size) {
                 Some(read) => whole &= read,
                 None => return false,
             },
@@ -283,40 +299,38 @@ pub(super) fn cpio(data: &[u8], to: &mut Out<'_>) -> bool {
             0o010_000 | 0o020_000 | 0o060_000 | 0o140_000 => to.visit.passed_over(false),
             _ => {}
         }
-        let Some(next) = rest.get(member.next..) else {
-            return false;
-        };
-        rest = next;
+        at = next;
     }
 }
 
 // --------------------------------------------------------------------- RPM
 
-/// The packed content of an RPM package: it stands behind a lead of 96 bytes
-/// and two headers, each with a count of entries and the size of its data.
-fn payload(data: &[u8]) -> Option<&[u8]> {
-    let header = |at: usize| {
-        let head = data.get(at..)?;
+/// Where the packed content of an RPM package starts: behind a lead of 96
+/// bytes and two headers, each with a count of entries and the size of its data.
+fn payload(data: &mut dyn Blocks) -> Option<u64> {
+    let mut header = |at: u64| {
+        let head = data.get(at, 16)?;
         if !head.starts_with(&[0x8E, 0xAD, 0xE8]) {
             return None;
         }
-        let number = |at: usize| usize::try_from(be_u32(head.get(at..)?)?).ok();
-        number(8)?
-            .checked_mul(16)?
-            .checked_add(number(12)?)?
-            .checked_add(at + 16)
+        let number = |at: usize| Some(u64::from(be_u32(head.get(at..)?)?));
+        at.checked_add(16 + number(8)? * 16 + number(12)?)
     };
     let signatures = header(96)?.checked_next_multiple_of(8)?;
-    data.get(header(signatures)?..)
+    header(signatures)
 }
 
-pub(super) fn rpm(data: &[u8], to: &mut Out<'_>) -> bool {
-    let Some(payload) = payload(data).filter(|p| !p.is_empty()) else {
+pub(super) fn rpm(data: &mut dyn Blocks, to: &mut Out<'_>) -> bool {
+    let Some(at) = payload(data) else {
         return false;
     };
+    let start = data.up_to(at, CLOSED_START);
+    if start.is_empty() {
+        return false;
+    }
     // A packed content that is not opened is counted by its own kind.
-    let known = super::kind(payload).is_some() || super::not_opened(payload).is_some();
-    to.file("content", payload) == Some(true) && known
+    let known = super::kind(start).is_some() || super::not_opened(start).is_some();
+    to.rest("content", data, at) == Some(true) && known
 }
 
 // ----------------------------------------------------------------- cabinet
@@ -381,9 +395,8 @@ pub(super) fn has_other_method(head: &[u8]) -> bool {
     cabinet_head(head).is_none_or(|cabinet| cabinet.folders.iter().any(|f| f.method > 1))
 }
 
-/// Unpack a folder up to `limit` bytes. Returns whether it went to the end.
-/// A block of MSZIP is a stream of DEFLATE that looks back into the blocks
-/// before it.
+/// Unpack a folder up to `limit` bytes. A block of MSZIP is a stream of
+/// DEFLATE that looks back into the blocks before it.
 fn unpack(
     data: &[u8],
     folder: &Folder,
@@ -391,45 +404,45 @@ fn unpack(
     limit: usize,
     out: &mut Zeroizing<Vec<u8>>,
     blocks: &BlockCount,
-) -> bool {
+) -> Unpacked {
     let mut state = Box::<DecompressorOxide>::default();
     let mut at = folder.start;
     for _ in 0..folder.blocks {
         // One that holds nothing is a step too.
         let Some(head) = data.get(at..).filter(|_| blocks.take()) else {
-            return false;
+            return Unpacked::Damaged;
         };
         let word = |at: usize| head.get(at..).and_then(le_u16).map(usize::from);
         let (Some(packed), Some(size)) = (word(4), word(6)) else {
-            return false;
+            return Unpacked::Damaged;
         };
         let start = 8 + reserved;
         let Some(block) = head.get(start..start + packed) else {
-            return false;
+            return Unpacked::Damaged;
         };
         at += start + packed;
         let before = out.len();
         if before + size > limit {
-            return false;
+            return Unpacked::TooLarge;
         }
         if folder.method == 0 {
             append(out, block);
             if packed != size {
-                return false;
+                return Unpacked::Damaged;
             }
             continue;
         }
         let Some(stream) = block.strip_prefix(b"CK") else {
-            return false;
+            return Unpacked::Damaged;
         };
         append(out, &vec![0; size]);
         let (made, all) = behind(stream, out, before, &mut state, blocks);
         if !all {
             out.truncate(before + made.min(size));
-            return false;
+            return Unpacked::Damaged;
         }
     }
-    true
+    Unpacked::Whole(at)
 }
 
 pub(super) fn cabinet(data: &[u8], to: &mut Out<'_>) -> bool {
@@ -473,22 +486,33 @@ pub(super) fn cabinet(data: &[u8], to: &mut Out<'_>) -> bool {
         }
         let before = to.budget.bytes;
         let blocks = to.budget.blocks.clone();
-        let limit = before.min(to.limits.archive_max_total_bytes);
+        // All of it is held in memory, like one large file.
+        let limit = before.min(to.budget.large.max(to.limits.archive_max_entry_bytes));
         let mut content = Zeroizing::new(Vec::new());
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        whole &= unpack(data, folder, cabinet.reserved, limit, &mut content, &blocks);
-        if blocks.is_over() {
+        let end = unpack(data, folder, cabinet.reserved, limit, &mut content, &blocks);
+        whole &= matches!(end, Unpacked::Whole(_));
+        if end == Unpacked::TooLarge || blocks.is_over() {
             to.hits.insert(hit::ARCHIVE_BYTES.to_string());
         }
+        let held = to.budget.hold(content.len() as u64, to.limits);
+        let mut ended = false;
         for (start, size, name) in files {
             let file = start
                 .checked_add(size)
                 .and_then(|end| content.get(start..end));
-            match file.map(|file| to.file(&name, file)) {
+            match file.map(|file| to.file(&name, &mut Held(file), 0, file.len() as u64)) {
                 Some(Some(read)) => whole &= read,
-                Some(None) => return false,
+                Some(None) => {
+                    ended = true;
+                    break;
+                }
                 None => whole = false,
             }
+        }
+        to.budget.large = to.budget.large.saturating_add(held);
+        if ended {
+            return false;
         }
         // Many folders can lead to the same blocks.
         to.budget.unpacked(before, content.len() as u64);
@@ -501,24 +525,35 @@ pub(crate) mod tests {
     use super::*;
     use crate::archive::{entries, kind, not_opened, Budget, Kind};
     use crate::fsio::FileView;
+    use crate::limits::Limits;
+    use std::collections::BTreeSet;
 
-    /// Open an archive: whether all of it was read, and the files in it.
-    fn open_with(name: &str, data: &[u8], limits: &Limits) -> (bool, Vec<(String, Vec<u8>)>) {
+    /// The files of an archive.
+    type Files = Vec<(String, Vec<u8>)>;
+
+    /// Open an archive: whether all of it was read, the files in it, and
+    /// whether the bytes of one archive were the limit.
+    fn open_in(name: &str, data: &[u8], limits: &Limits) -> (bool, Files, bool) {
         let mut view = FileView::from_bytes(name, data.to_vec(), limits);
-        let mut files = Vec::new();
+        let (mut files, mut hits) = (Vec::new(), BTreeSet::new());
         let whole = entries(
             &mut view,
             kind(data).unwrap(),
             limits,
             &mut Budget::new(limits),
-            &mut BTreeSet::new(),
+            &mut hits,
             &mut |name: &str, content: Vec<u8>| files.push((name.to_string(), content)),
         )
         .unwrap();
+        (whole, files, hits.contains(hit::ARCHIVE_BYTES))
+    }
+
+    fn open_with(name: &str, data: &[u8], limits: &Limits) -> (bool, Files) {
+        let (whole, files, _) = open_in(name, data, limits);
         (whole, files)
     }
 
-    fn open(name: &str, data: &[u8]) -> (bool, Vec<(String, Vec<u8>)>) {
+    fn open(name: &str, data: &[u8]) -> (bool, Files) {
         open_with(name, data, &Limits::default())
     }
 
@@ -607,8 +642,26 @@ pub(crate) mod tests {
             archive_max_entry_bytes: 1000,
             ..Limits::default()
         };
-        let (whole, files) = open_with("a.Z", &pack(&text(200), 16), &small);
-        assert!(!whole && files[0].1.len() <= 1000);
+        let (whole, files, at_the_limit) = open_in("a.Z", &pack(&text(200), 16), &small);
+        assert!(!whole && files[0].1.len() <= 1000 && at_the_limit);
+    }
+
+    /// Of a large text only the start is of use. Anything else is unpacked
+    /// whole where there is room for it.
+    #[test]
+    fn the_large_content_of_a_compressed_file_is_unpacked_when_it_is_no_text() {
+        let content = [&[0, 1, 2][..], &text(200)].concat();
+        let packed = pack(&content, 16);
+        for (room, all) in [(content.len(), true), (content.len() - 1, false)] {
+            let limits = Limits {
+                archive_max_entry_bytes: 1000,
+                archive_max_large_bytes: room as u64,
+                ..Limits::default()
+            };
+            let (whole, files, at_the_limit) = open_in("a.Z", &packed, &limits);
+            assert_eq!((whole, at_the_limit), (all, !all), "{room}");
+            assert_eq!(files[0].1 == content, all, "{room}");
+        }
     }
 
     /// One entry in a form of cpio.
@@ -653,6 +706,16 @@ pub(crate) mod tests {
             out.extend(part);
             out.resize(out.len().next_multiple_of(step), 0);
         }
+        out
+    }
+
+    /// An archive of these files, in the form that packages have.
+    pub(crate) fn newc(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out: Vec<u8> = files
+            .iter()
+            .flat_map(|(name, content)| entry("newc", name, 0o100_644, content))
+            .collect();
+        out.extend(entry("newc", "TRAILER!!!", 0, b""));
         out
     }
 
@@ -704,6 +767,10 @@ pub(crate) mod tests {
         (0..CABINET.len()).step_by(2).map(digits).collect()
     }
 
+    fn packed(content: &[u8]) -> Vec<u8> {
+        crate::archive::testing::gzip(None, content)
+    }
+
     /// One archive of every kind that is opened here.
     pub(crate) fn all_kinds() -> Vec<(&'static str, Vec<u8>)> {
         vec![
@@ -712,6 +779,7 @@ pub(crate) mod tests {
             ("old.cpio", archive("odc")),
             ("binary.cpio", archive("binary")),
             ("setup.cab", cabinet_file()),
+            ("odc.rpm", package(&packed(&archive("odc")))),
         ]
     }
 
@@ -742,8 +810,69 @@ pub(crate) mod tests {
         assert!(!whole && names(&files).contains(&"fill.txt"));
     }
 
+    /// A cabinet with these files in one folder, which is not packed.
+    fn plain_cabinet(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let short = |number: usize| u16::try_from(number).unwrap().to_le_bytes();
+        let long = |number: usize| u32::try_from(number).unwrap().to_le_bytes();
+        let content: Vec<u8> = files.iter().flat_map(|(_, of)| of.to_vec()).collect();
+        let blocks: Vec<&[u8]> = content.chunks(32_768).collect();
+        let list: usize = files.iter().map(|(name, _)| 17 + name.len()).sum();
+        let mut out = b"MSCF".to_vec();
+        out.resize(36, 0);
+        out[16..20].copy_from_slice(&long(44));
+        out[26..28].copy_from_slice(&short(1));
+        out[28..30].copy_from_slice(&short(files.len()));
+        out.extend(long(44 + list));
+        out.extend(short(blocks.len()));
+        out.extend([0, 0]);
+        let mut at = 0;
+        for (name, content) in files {
+            out.extend(long(content.len()));
+            out.extend(long(at));
+            out.extend([0; 8]);
+            out.extend(name.as_bytes());
+            out.push(0);
+            at += content.len();
+        }
+        for block in blocks {
+            out.extend([0; 4]);
+            out.extend([short(block.len()), short(block.len())].concat());
+            out.extend(block);
+        }
+        out
+    }
+
+    /// The files of a folder are unpacked in one piece, and that is held in
+    /// memory like a large file.
     #[test]
-    fn an_rpm_package_hands_on_its_packed_content() {
+    fn a_folder_of_a_cabinet_is_unpacked_while_there_is_room_for_it() {
+        let half = vec![7; 20_000];
+        let data = plain_cabinet(&[("a", &half), ("b", &half)]);
+        for (room, all) in [(40_000, true), (39_999, false)] {
+            let limits = Limits {
+                archive_max_entry_bytes: 20_000,
+                archive_max_large_bytes: room,
+                ..Limits::default()
+            };
+            let (whole, files, at_the_limit) = open_in("setup.cab", &data, &limits);
+            assert_eq!((whole, at_the_limit), (all, !all), "{room}");
+            assert_eq!(files.len(), if all { 2 } else { 1 }, "{room}");
+            assert!(files.iter().all(|(_, content)| *content == half), "{room}");
+        }
+        // Beside the folder there is no more room for a large file of it.
+        let data = plain_cabinet(&[("a", &half), ("b", &[7; 20_001])]);
+        let limits = Limits {
+            archive_max_entry_bytes: 20_000,
+            archive_max_large_bytes: 50_000,
+            ..Limits::default()
+        };
+        let (whole, files, at_the_limit) = open_in("setup.cab", &data, &limits);
+        assert!(!whole && at_the_limit);
+        assert_eq!(names(&files), ["a"]);
+    }
+
+    /// A package of RPM around a packed content.
+    pub(crate) fn package(payload: &[u8]) -> Vec<u8> {
         let header = |entries: u32, data: &[u8]| {
             let mut out = vec![0x8E, 0xAD, 0xE8, 1, 0, 0, 0, 0];
             out.extend(entries.to_be_bytes());
@@ -752,15 +881,17 @@ pub(crate) mod tests {
             out.extend(data);
             out
         };
-        let package = |payload: &[u8]| {
-            let mut out = vec![0xED, 0xAB, 0xEE, 0xDB, 3, 0];
-            out.resize(96, 0);
-            out.extend(header(2, b"signature"));
-            out.resize(out.len().next_multiple_of(8), 0);
-            out.extend(header(3, b"names and more"));
-            out.extend(payload);
-            out
-        };
+        let mut out = vec![0xED, 0xAB, 0xEE, 0xDB, 3, 0];
+        out.resize(96, 0);
+        out.extend(header(2, b"signature"));
+        out.resize(out.len().next_multiple_of(8), 0);
+        out.extend(header(3, b"names and more"));
+        out.extend(payload);
+        out
+    }
+
+    #[test]
+    fn an_rpm_package_hands_on_its_packed_content() {
         let data = package(&[0x1F, 0x8B, 8, 0, 9]);
         assert_eq!(kind(&data), Some(Kind::Rpm));
         let (whole, files) = open("old.rpm", &data);
