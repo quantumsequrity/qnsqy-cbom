@@ -36,11 +36,13 @@ The way to add it depends on the agent. Put your own folder in the place of `/sr
 
 Any other agent that speaks MCP needs the same two things: the command `qnsqy-cbom` and its arguments `mcp --root /srv/app`. The connection type is `stdio`.
 
-With Node.js 18 or newer you can leave out step 1. Write `npx` as the command, and `-y qnsqy-cbom` before the other arguments: npm then fetches the program at the first start. For example:
+With Node.js 18 or newer you can leave out step 1, on the systems that the [README](../README.md#install) names for npm. Write `npx` as the command, and `-y qnsqy-cbom` before the other arguments: npm then fetches the program at the first start. For example:
 
 ```sh
 claude mcp add qnsqy-cbom -- npx -y qnsqy-cbom mcp --root /srv/app
 ```
+
+On Windows, where `npx` is the file `npx.cmd`, write `"command": "cmd"` instead, and begin the arguments with `"/c", "npx"`.
 
 **4. Start the agent again and ask it something.** For example:
 
@@ -52,7 +54,7 @@ claude mcp add qnsqy-cbom -- npx -y qnsqy-cbom mcp --root /srv/app
 
 ## The plugin
 
-For Claude Code, Codex, Gemini CLI and Antigravity there is also [a plugin](https://github.com/quantumsequrity/qnsqy-cbom-plugin). It teaches the agent when to use qnsqy-cbom, how to explain the findings, and what it must not do. It works with the server above, and also without it.
+For Claude Code, Codex, Gemini CLI and Antigravity there is also [a plugin](https://github.com/quantumsequrity/qnsqy-cbom-plugin). It is open source under the Apache License 2.0, like this tool, and it works by itself. The agent searches and reads the text files of your project with its own tools, shows where classical cryptography is used, names the NIST standardized algorithm to move to, and makes the migration plan.
 
 | Agent | Commands that add the plugin |
 |---|---|
@@ -60,6 +62,8 @@ For Claude Code, Codex, Gemini CLI and Antigravity there is also [a plugin](http
 | Codex | `codex plugin marketplace add quantumsequrity/qnsqy-cbom-plugin`<br>`codex plugin add qnsqy-cbom@qnsqy-cbom` |
 | Gemini CLI | `gemini extensions install https://github.com/quantumsequrity/qnsqy-cbom-plugin` |
 | Antigravity | `agy plugin install https://github.com/quantumsequrity/qnsqy-cbom-plugin` |
+
+For compiled programs, archives, container images and other files that are not text, use the server above or the [commands below](#agents-without-mcp).
 
 ## The tools that the agent gets
 
