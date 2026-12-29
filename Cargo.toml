@@ -13,7 +13,7 @@ keywords = ["cbom", "cryptography", "post-quantum", "cyclonedx", "inventory"]
 categories = ["command-line-utilities", "cryptography"]
 repository = "https://github.com/quantumsequrity/qnsqy-cbom"
 readme = "README.md"
-exclude = ["/fuzz", "/.github"]
+exclude = ["/fuzz", "/.github", "/web"]
 
 [lib]
 name = "qnsqy_cbom"

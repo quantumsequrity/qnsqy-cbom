@@ -1,0 +1,90 @@
+/* The letters of the project's name, for the title and the numbers. */
+@font-face{font-family:"Departure Mono";src:url(fonts/DepartureMono-Regular.woff2) format("woff2");font-display:swap}
+
+:root{
+  color-scheme:light dark;
+  --paper:#fff;--ink:#0a0a0a;--change:#fa6400;--none:#dedbd4;--empty:#f4f2ee;--quiet:#5d594f;--line:#d9d5cc;
+  --display:"Departure Mono",ui-monospace,monospace;--text:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* what the report asks for */
+  --bg:var(--paper);--fg:var(--ink);--muted:var(--quiet);--panel:var(--empty);--link:#9a3f00;
+  --critical:#a11212;--high:#b34700;--medium:#855b00;--low:#3f4a5a;--info:var(--quiet);
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#11100e;--ink:#f4f1ea;--change:#ff7d1f;--none:#3a3732;--empty:#1b1a17;--quiet:#aaa498;--line:#37342e;
+  --link:#ffa05c;--critical:#ff8f85;--high:#ffa05c;--medium:#e8c35f;--low:#b3c0d4;
+}}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--text)}
+a{color:inherit;text-decoration-color:var(--change);text-decoration-thickness:2px;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--change);outline-offset:3px}
+
+.top,main,footer{max-width:1120px;margin:0 auto;padding:0 24px}
+.top{display:flex;align-items:center;justify-content:space-between;padding-top:22px;padding-bottom:22px}
+.brand{font:400 20px/1 var(--display);text-decoration:none;display:flex;align-items:center;gap:12px}
+.mark{width:14px;height:14px;background:var(--change)}
+.top nav{display:flex;gap:22px;font-size:15px}
+.top nav a{text-decoration:none}
+.top nav a:hover{text-decoration:underline;text-decoration-color:var(--change)}
+.top nav{align-items:center}
+.top nav .star{border:2px solid var(--ink);padding:7px 12px;font-weight:500}
+.top nav .star:hover{background:var(--change);border-color:var(--change);color:#0a0a0a;text-decoration:none}
+
+.ask{padding:36px 0;max-width:860px}
+h1{font:400 clamp(34px,6vw,60px)/1.08 var(--display);letter-spacing:-.02em;margin:0 0 20px;text-wrap:balance}
+.lead{font-size:19px;max-width:62ch;margin:0 0 28px;text-wrap:pretty}
+.choose{display:flex;flex-wrap:wrap;gap:12px}
+.button{font:500 16px/1 var(--text);color:var(--ink);background:none;border:2px solid var(--ink);padding:14px 20px;cursor:pointer;display:inline-block}
+.button.strong{background:var(--ink);color:var(--paper)}
+.button:hover{border-color:var(--change)}
+.button.strong:hover{background:var(--change);border-color:var(--change);color:#0a0a0a}
+.button:has(input:focus-visible){outline:3px solid var(--change);outline-offset:3px}
+.button input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.examples{margin:18px 0 0;color:var(--quiet);font-size:16px}
+.examples button{margin-right:14px}
+.examples button,.quiet{font:inherit;color:var(--ink);background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--change);text-decoration-thickness:2px;text-underline-offset:3px}
+
+.field{position:relative}
+.field.over{outline:4px solid var(--change);outline-offset:6px}
+canvas{display:block;width:100%;height:144px}
+/* Before there is a file: a frame of squares, and a line that asks for one. */
+.drop{position:absolute;inset:0;display:grid;place-items:center;font:400 20px/1.35 var(--display);cursor:pointer}
+.drop span{background:var(--paper)}
+@media (pointer:coarse){.start{display:none}}
+.tip{position:absolute;z-index:1;margin:0;max-width:420px;padding:10px 12px;background:var(--ink);color:var(--paper);font-size:14px;line-height:1.4;pointer-events:none}
+.tip span{display:block}
+.tip span+span{margin-top:8px}
+.tip b{display:block;font:400 13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.what{font:400 20px/1.35 var(--display);margin:0;overflow-wrap:anywhere;white-space:pre-line;text-wrap:pretty}
+.what:not(:empty){min-height:2.7em;margin-bottom:20px}
+/* What stands there when page.js does not run. It takes no room until then. */
+.late{animation:late 0s 4s both}
+@keyframes late{from{visibility:hidden;max-height:0;min-height:0;margin:0}}
+.legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 24px;margin:16px 0 0;padding:0;color:var(--quiet);font-size:15px}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:8px}
+.part{margin:10px 0 0;color:var(--quiet);font-size:15px}
+.legend .change{background:var(--change)}.legend .keep{background:var(--ink)}.legend .none{background:var(--none)}
+
+.result{padding-top:36px}
+.save{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.other,.quiet{font-size:15px;margin-left:8px}
+.other{color:var(--quiet)}
+.other select{font:inherit;color:var(--ink);background:var(--paper);border:0;border-bottom:2px solid var(--ink);padding:6px 4px;margin-left:6px}
+
+.more{margin-top:36px;padding-top:28px;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 48px}
+.more h2{font:400 22px/1.25 var(--display);margin:0 0 8px;text-wrap:balance}
+.more p{margin:0;text-wrap:pretty}
+.more pre{margin:16px 0 0;padding:16px 18px;background:var(--empty);overflow-x:auto;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+footer{padding-top:56px;padding-bottom:40px;color:var(--quiet);font-size:14px}
+footer p{max-width:76ch;margin:0 0 8px}
+
+@media (max-width:640px){
+  body{font-size:16px}
+  .top nav a:not(:last-child){display:none}
+  .ask{padding:28px 0 28px}
+  .lead{font-size:17px}
+  .what{font-size:17px}
+  .button{padding:13px 16px}
+}

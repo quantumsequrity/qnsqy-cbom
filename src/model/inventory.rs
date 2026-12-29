@@ -138,7 +138,7 @@ pub struct ScanFacts {
     pub started: String,
     /// End of the scan, RFC 3339 in UTC
     pub finished: String,
-    /// Files opened and examined
+    /// Files that were looked at, with those that could not be read
     pub files_examined: u64,
     /// Files in which at least one asset was found
     pub files_with_assets: u64,
@@ -180,6 +180,8 @@ pub struct ScanFacts {
     /// The number of paths that could not be read, also when the list is
     /// capped
     pub unreadable_total: u64,
+    /// How many of them are folders: the others are files
+    pub unreadable_folders: u64,
     /// The limits that stopped part of the scan, by name
     pub limits_hit: BTreeSet<String>,
     /// Archives, compressed files and packages of kinds this tool does not
@@ -322,6 +324,7 @@ impl ScanFacts {
     /// Record a path that could not be read.
     pub fn add_unreadable(&mut self, path: &str, folder: bool, reason: String, cap: usize) {
         self.unreadable_total = self.unreadable_total.saturating_add(1);
+        self.unreadable_folders = self.unreadable_folders.saturating_add(folder.into());
         if self.unreadable.len() < cap {
             self.unreadable.push(Unreadable {
                 path: path.to_string(),
@@ -1628,10 +1631,10 @@ mod tests {
     fn unreadable_list_is_capped_and_counted() {
         let mut facts = ScanFacts::default();
         for i in 0..5 {
-            facts.add_unreadable(&format!("p{i}"), false, "denied".to_string(), 2);
+            facts.add_unreadable(&format!("p{i}"), i > 2, "denied".to_string(), 2);
         }
         assert_eq!(facts.unreadable.len(), 2);
-        assert_eq!(facts.unreadable_total, 5);
+        assert_eq!((facts.unreadable_total, facts.unreadable_folders), (5, 2));
     }
 
     #[test]

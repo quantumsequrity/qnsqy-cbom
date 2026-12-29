@@ -79,6 +79,42 @@ jobs:
 
 All inputs of the action stand in [`action.yml`](../action.yml).
 
+### With each release
+
+The users of your software can have its CBOM too. Save this as `.github/workflows/release-cbom.yml`, and the file is added to every release that you publish:
+
+```yaml
+name: cbom of a release
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  cbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to add the file to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cbom
+        uses: quantumsequrity/qnsqy-cbom@v1
+      - run: gh release upload "$TAG" "$CBOM"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          CBOM: ${{ steps.cbom.outputs.cbom }}
+```
+
+A badge in your README then leads to the newest one. Put the names of your project into the address:
+
+```markdown
+[![CBOM: CycloneDX](https://img.shields.io/badge/CBOM-CycloneDX-ff6b00)](https://github.com/OWNER/PROJECT/releases/latest/download/cbom.cdx.json)
+```
+
 ## GitLab
 
 Copy [`packaging/gitlab-ci.yml`](../packaging/gitlab-ci.yml) into the `.gitlab-ci.yml` of your project, and `scripts/pipeline.sh` into its folder `scripts`. `CBOM_ARCHIVE` and `CBOM_SHA256` name version 1.2.0 there. The CBOM, the findings as SARIF and a report for people are kept with the job.

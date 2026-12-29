@@ -182,7 +182,7 @@ No quantum computer is needed to attack these.
 [...]
 ```
 
-**One program, offline.** There is one file to start. It needs no account, no server and no database, and it has no code that opens a network connection.
+**One program, offline.** There is one file to start, on Linux, macOS or Windows. It needs no account, no server and no database, and it has no code that opens a network connection. [In a browser](https://quantumsequrity.github.io/qnsqy-cbom/) it scans without an installation, and no file leaves your device.
 
 **One scan for everything.** Settings, certificates, keys, source code, compiled programs, archives, container images, disk images and recorded connections go into one list: `qnsqy-cbom scan server shop-image.tar shop.pcap`
 
@@ -200,7 +200,7 @@ The points of 25 scanners in ten aspects are in [RANKING.md](RANKING.md). In thi
 
 | Tool | What it reads | What it writes | What it needs | Licence |
 |---|---|---|---|---|
-| **qnsqy-cbom** (this repository) | Settings, certificates, keys, source code, package files, compiled programs, archives, container images, disk images, recorded traffic, a running Linux system | CycloneDX 1.7 and 1.6, SPDX 2.3 and 3.0.1, SARIF, HTML, Markdown, CSV, JSON lines | One program for Linux | Apache-2.0 |
+| **qnsqy-cbom** (this repository) | Settings, certificates, keys, source code, package files, compiled programs, archives, container images, disk images, recorded traffic, a running Linux system | CycloneDX 1.7 and 1.6, SPDX 2.3 and 3.0.1, SARIF, HTML, Markdown, CSV, JSON lines | One program for Linux, macOS or Windows. For files also [a browser](https://quantumsequrity.github.io/qnsqy-cbom/) | Apache-2.0 |
 | [CBOM Generator](https://github.com/CipherIQ/cbom-generator) (CipherIQ) | A Linux system: certificates, keys, services with their settings, applications and their libraries | CycloneDX 1.6 and 1.7, a text report on migration | Linux | GPL-3.0-or-later, or a commercial licence |
 | [CBOM Lens](https://github.com/OmniTrustILM/cbom-lens) (OmniTrust) | Folders, container images, ELF programs and firmware bundles, Java security settings, live servers (TLS, IKEv2), recorded TLS traffic, the Windows registry | CycloneDX 1.6 and 1.7 | One program for Linux, macOS or Windows; Docker or Podman for images held by such an engine | Apache-2.0 |
 | [cbom-tools](https://github.com/Lennonhaha/fibemate-tools/tree/main/cbom-tools) (FIBEMATE) | Source code in folders, settings that name a hybrid key exchange | CycloneDX 1.7 and 1.6 | Node.js | Apache-2.0 |

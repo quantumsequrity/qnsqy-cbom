@@ -44,7 +44,15 @@ table{border-collapse:collapse;width:100%;margin:8px 0 0;font-size:14px}
 th,td{text-align:left;vertical-align:top;padding:7px 9px;border-bottom:1px solid var(--line)}
 th{font-weight:600;color:var(--muted);font-size:13px}
 td.num{text-align:right;white-space:nowrap}
-td.where{word-break:break-all;color:var(--muted);font-size:13px}
+td.where,div.where{color:var(--muted);font-size:13px}
+td.where{word-break:break-all}
+td:last-child,.findings td,.assets td,code{overflow-wrap:anywhere}
+.findings,.assets{table-layout:fixed}
+.findings th:first-child{width:86px}
+.assets th:first-child{width:128px}
+.findings th:nth-child(2),.assets th:nth-child(2){width:40%}
+.assets th:nth-child(3){width:96px}
+@media (max-width:640px){td{overflow-wrap:anywhere}.assets{table-layout:auto}}
 .sev{display:inline-block;min-width:64px;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
 .critical{color:var(--critical)}.high{color:var(--high)}.medium{color:var(--medium)}.low{color:var(--low)}.info{color:var(--info)}
 .bar{display:block;height:8px;border-radius:4px;background:var(--line);min-width:2px}
@@ -268,7 +276,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
         }
         let _ = writeln!(
             out,
-            "<h2>{} ({})</h2>\n<table>\n<tr><th>Severity</th><th>Asset</th><th>What and what to do</th></tr>",
+            "<h2>{} ({})</h2>\n<table class=\"findings\">\n<tr><th>Severity</th><th>Asset</th><th>What and what to do</th></tr>",
             esc(category.heading()),
             list.len()
         );
@@ -316,7 +324,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
     // Every asset.
     let _ = writeln!(
         out,
-        "<h2>Assets ({})</h2>\n<table>\n<tr><th>Kind</th><th>Name</th><th>How it is known</th><th>Where</th></tr>",
+        "<h2>Assets ({})</h2>\n<table class=\"assets\">\n<tr><th>Kind</th><th>Name</th><th>How it is known</th><th>Where</th></tr>",
         inv.len()
     );
     for asset in inv.assets().take(MAX_ROWS) {

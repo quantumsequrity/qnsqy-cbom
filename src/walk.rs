@@ -23,6 +23,7 @@ use crate::fsio::{is_away, left_by_icloud, AWAY};
 use crate::glob::IgnoreSet;
 use crate::limits::{hit, Limits};
 use crate::model::ScanFacts;
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 /// The name of the ignore file read from a root folder.
@@ -66,6 +67,21 @@ pub struct Entry {
     /// lies elsewhere was reached through a link that took the place of a
     /// folder in the meantime.
     pub inside: Option<PathBuf>,
+}
+
+/// Which of two files a walk visits first, by their paths below its root: the
+/// files that lie in a folder come before those of the folders in it.
+#[must_use]
+pub fn order(one: &str, other: &str) -> Ordering {
+    let (mut one, mut other) = (one.split('/').peekable(), other.split('/').peekable());
+    while let (Some(name), Some(beside)) = (one.next(), other.next()) {
+        let in_folders = (one.peek().is_some(), other.peek().is_some());
+        let which = in_folders.0.cmp(&in_folders.1).then(name.cmp(beside));
+        if which.is_ne() {
+            return which;
+        }
+    }
+    Ordering::Equal
 }
 
 /// The real path of a root that is no link itself, as the system names it for
@@ -187,7 +203,7 @@ struct Folder {
 
 /// Whether the watch ends the scan here. Why is recorded, so that the result
 /// says that it is not whole.
-fn ended(limits: &Limits, facts: &mut ScanFacts) -> bool {
+pub(crate) fn ended(limits: &Limits, facts: &mut ScanFacts) -> bool {
     let why = limits.watch.ends(Some(facts.files_examined));
     if let Some(why) = why {
         facts.limits_hit.insert(why.to_string());
@@ -526,6 +542,25 @@ mod tests {
             vec!["a.txt", "z.txt", ".ssh/id_rsa", "b/m.txt", "b/deep/k.pem"]
         );
         assert!(!facts.is_incomplete());
+    }
+
+    /// Files that are handed over without a folder are read in this order.
+    #[test]
+    fn the_order_of_two_paths_is_that_of_a_walk() {
+        let dir = tree();
+        for name in ["b/deep-er/1", "b/deep.txt", "b/deep/er/1", "b-c/1", "b.c"] {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"x").unwrap();
+        }
+        let (walked, _) = collect(dir.path(), &WalkOptions::default(), &Limits::default());
+        assert_eq!(walked.len(), 10);
+        for one in 0..10 {
+            for other in 0..10 {
+                let (first, second) = (&walked[one], &walked[other]);
+                assert_eq!(order(first, second), one.cmp(&other), "{first} {second}");
+            }
+        }
     }
 
     #[cfg(unix)]

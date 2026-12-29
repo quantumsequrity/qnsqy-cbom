@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>qnsqy-cbom: see the cryptography in your files</title>
+<meta name="description" content="Drop a program, a folder, a certificate, a server configuration or a saved container image, and see which cryptography is in it. The scan runs in your browser and no file leaves your device.">
+<link rel="canonical" href="https://quantumsequrity.github.io/qnsqy-cbom/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quantumsequrity.github.io/qnsqy-cbom/">
+<meta property="og:title" content="See the cryptography in your files">
+<meta property="og:description" content="Drop a program, a folder, a certificate, a server configuration or a saved container image. The scan runs in your browser and no file leaves your device.">
+<meta property="og:image" content="https://quantumsequrity.github.io/qnsqy-cbom/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="One square for each file of a container image. Those with cryptography stand out in orange and black.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://github.com/quantumsequrity/qnsqy-cbom"><span class="mark" aria-hidden="true"></span>qnsqy-cbom</a>
+  <nav aria-label="The project">
+    <a href="https://github.com/quantumsequrity/qnsqy-cbom#readme">Install</a>
+    <a href="https://github.com/quantumsequrity/qnsqy-cbom/blob/main/docs/GUIDE.md">Guide</a>
+    <a class="star" href="https://github.com/quantumsequrity/qnsqy-cbom">Star on GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="ask" aria-labelledby="title">
+    <h1 id="title">See the cryptography in your files</h1>
+    <p class="lead">Drop a program, a folder, a certificate, a server configuration or a saved container image anywhere on this page. The scan runs here in your browser, and no file leaves this device.</p>
+    <div class="choose">
+      <label class="button strong">Choose files<input id="files" type="file" multiple></label>
+      <label class="button">Choose a folder<input id="folder" type="file" webkitdirectory></label>
+    </div>
+    <p class="examples" id="examples">Or look at an example:
+      <button type="button" data-example="image">a container image</button>
+      <button type="button" data-example="nginx">a web server</button>
+      <button type="button" data-example="ssh">an SSH server</button>
+    </p>
+  </section>
+
+  <section class="map">
+    <p class="what late" id="what" aria-live="polite">If this line stays, the page could not start. It needs JavaScript. Load it again, or use the program for your computer: npx qnsqy-cbom scan .</p>
+    <noscript><style>.late{animation:none}</style></noscript>
+    <div class="field start" id="field">
+      <canvas id="squares" role="img" aria-labelledby="what" aria-hidden="true"></canvas>
+      <label class="drop" id="drop" for="files" hidden><span>Drop a file here</span></label>
+      <p class="tip" id="tip" role="status" hidden></p>
+    </div>
+    <ul class="legend" id="legend" hidden>
+      <li><i class="change"></i>has to change</li>
+      <li><i class="keep"></i>other cryptography</li>
+      <li><i class="none"></i>none found</li>
+    </ul>
+    <p class="part" id="part" hidden></p>
+  </section>
+
+  <section class="result" id="result" hidden aria-label="Result">
+    <div class="save">
+      <button type="button" class="button strong" data-save="cyclonedx">Save the CBOM</button>
+      <button type="button" class="button" data-save="html">Save this report</button>
+      <button type="button" class="button" id="picture">Save a picture</button>
+      <label class="other">Other formats
+        <select id="format">
+          <option value="">Choose</option>
+          <option value="cyclonedx-1.6">CycloneDX 1.6</option>
+          <option value="spdx">SPDX 2.3</option>
+          <option value="spdx-3.0.1">SPDX 3.0.1</option>
+          <option value="sarif">SARIF</option>
+          <option value="csv">CSV</option>
+          <option value="markdown">Markdown</option>
+        </select>
+      </label>
+      <button type="button" class="quiet" id="clear">Clear</button>
+    </div>
+    <div id="report"></div>
+  </section>
+
+  <section class="more">
+    <div>
+    <h2>How do I know that nothing is sent?</h2>
+    <p>Load this page, switch the network off and scan: it works the same. Once loaded, the page also tells your browser to refuse further requests, even to its own server. The source of this page is <a href="https://github.com/quantumsequrity/qnsqy-cbom/tree/main/web">in the repository</a>.</p>
+    </div>
+    <div>
+    <h2>Servers, repositories and pipelines</h2>
+    <p>The program for Linux, macOS and Windows reads more than a browser may: Safari, for example, leaves out the hidden files of a folder. With <code>--deep</code> it also searches binary files for keys and certificates. It is open source, Apache 2.0:</p>
+    <pre><code>npx qnsqy-cbom scan .</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>qnsqy-cbom <span id="version"></span>. A scan finds what this tool recognises. No findings is not proof that no cryptography is present, and no result is a certification.</p>
+  <p><a href="https://github.com/quantumsequrity/qnsqy-cbom/blob/main/LICENSE">Apache License 2.0</a>. <a href="licenses.txt">Licences of the libraries in this page</a>.</p>
+</footer>
+<script type="application/json" id="parts">
+["pkg/qnsqy_cbom_web.js", "pkg/qnsqy_cbom_web_bg.wasm", "worker.js", "examples/shop-image.tar", "examples/nginx.conf", "examples/etc/ssh/sshd_config"]
+</script>
+<script type="module" src="page.js"></script>
+</body>
+</html>

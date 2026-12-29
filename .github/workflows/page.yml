@@ -1,0 +1,62 @@
+# The page that scans in a browser (folder web).
+#
+# It is built and tried in a browser for every change of the code that it is
+# made from. Started by hand on main (Actions, page, Run workflow), it is also
+# published. The actions used are pinned by their commits.
+name: page
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [web/**, src/**, Cargo.toml, Cargo.lock, .github/workflows/page.yml]
+  pull_request:
+    paths: [web/**, src/**, Cargo.toml, Cargo.lock, .github/workflows/page.yml]
+
+permissions: {}
+
+concurrency:
+  group: page-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: never
+      RUST: 1.92.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy --target wasm32-unknown-unknown
+      - run: rustup default "$RUST"
+      - run: cargo install wasm-bindgen-cli --version "$(sed -n 's/^wasm-bindgen = "=\(.*\)"$/\1/p' web/Cargo.toml)" --locked
+      - run: cargo clippy --locked -- -D warnings
+        working-directory: web
+      - run: cargo test --locked --target x86_64-unknown-linux-gnu
+        working-directory: web
+      - run: web/build.sh
+      - run: python3 scripts/gen-licenses.py --page --check
+      - run: node web/try.mjs
+      - if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: web/site
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - id: page
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

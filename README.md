@@ -23,6 +23,8 @@ npx qnsqy-cbom scan .
 
 The scan works fully offline and sends nothing. There are [packages for each system](#install) too, and [one line for GitHub](docs/PIPELINES.md#github).
 
+Or [try it in your browser](https://quantumsequrity.github.io/qnsqy-cbom/): drop a file and see which cryptography is in it. Nothing is installed, and no file leaves your device.
+
 ![A first scan: one command lists the certificates, keys and algorithms of a small server, a second one writes the report as a web page, with the file, the reason and what to use instead for each finding](docs/images/first-scan.gif)
 
 Organizations need to migrate from classical to post-quantum cryptography using NIST standardized algorithms. To migrate, you first need to know which cryptography you use, and where. qnsqy-cbom scans a server, the folder of a database, an archive, a container image or program code, and writes that list: a **Cryptography Bill of Materials (CBOM)**.

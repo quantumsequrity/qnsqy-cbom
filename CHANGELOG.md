@@ -1,5 +1,12 @@
 # Changes
 
+## 1.3.0 (not released yet)
+
+* **Try it in a browser.** On [this page](https://quantumsequrity.github.io/qnsqy-cbom/) you drop a program, a folder, a certificate, a configuration or a saved container image, and see its cryptography. The scan runs in the browser with the code of the program, and no file leaves the device. The CBOM, the report and a picture of the result can be saved. The page and how it is made are in the folder [web](web/README.md).
+* **The CBOM beside each release.** [PIPELINES.md](docs/PIPELINES.md#with-each-release) has a workflow for GitHub that adds it to every release, and a badge that leads to the newest one.
+* **The report of a container image is easier to read.** The place of a file in an image is one long word, and it took the room of the text beside it. Such a word is broken now, in the report and in the plan, and nothing stands outside the page.
+* **For programs that use the library:** `scan_given` scans files that are handed over, without a disk.
+
 ## 1.2.0 (2026-12-30)
 
 * **Large programs in images and packages are read.** A file of more than 32 MiB inside an archive was left out, unless it was an archive itself, and the report said so. A program of 80 MB in a container image, or a large JAR in an RPM package, is now read like one on the disk. Up to 512 MiB of such files are held in memory at one time.

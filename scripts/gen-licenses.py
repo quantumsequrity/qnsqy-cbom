@@ -9,6 +9,8 @@ a finished program holds besides those libraries (folder licenses/).
 
     scripts/gen-licenses.py           write the file
     scripts/gen-licenses.py --check   exit with 1 when the file is not up to date
+    scripts/gen-licenses.py --page    the same for the page that scans in a
+                                      browser: web/site/licenses.txt
 
 It reads Cargo.lock through `cargo metadata` and the packages in Cargo's own
 folder on this computer. It opens no network connection: when a package is not
@@ -22,11 +24,13 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "THIRD-PARTY-LICENSES.txt")
+PAGE = "--page" in sys.argv[1:]
+PACKAGE = os.path.join(ROOT, "web") if PAGE else ROOT
+OUT = os.path.join(PACKAGE, "site", "licenses.txt") if PAGE else os.path.join(ROOT, "THIRD-PARTY-LICENSES.txt")
 # Not in the list, because these are built on a Mac: scripts/build-macos.sh.
 EXTRA_TARGETS = ["x86_64-apple-darwin", "aarch64-apple-darwin"]
 # What the linker adds to a finished program: (what, where, the file in licenses/).
-RUNTIMES = [
+RUNTIMES = [] if PAGE else [
     ("musl, the C library,", "in the Linux programs", "musl.txt"),
     ("The runtime of mingw-w64", "in the Windows program", "mingw-w64.txt"),
 ]
@@ -34,6 +38,8 @@ NAMES = re.compile(r"^(licen[cs]es?|copying|notice|unlicense|copyright)([-_.].*)
 
 
 def targets():
+    if PAGE:
+        return ["wasm32-unknown-unknown"]
     with open(os.path.join(ROOT, "scripts", "release-targets.txt")) as lines:
         return [line.strip() for line in lines if line.strip()] + EXTRA_TARGETS
 
@@ -44,7 +50,7 @@ def resolve(target):
     text = subprocess.run(
         ["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
          "--filter-platform", target],
-        cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+        cwd=PACKAGE, check=True, stdout=subprocess.PIPE, text=True).stdout
     data = json.loads(text)
     packages = {package["id"]: package for package in data["packages"]}
     nodes = {node["id"]: node for node in data["resolve"]["nodes"]}
@@ -64,7 +70,9 @@ def resolve(target):
 def linked(target):
     """The packages that are linked in for one target, by their identifier."""
     own, packages, _ = resolve(target)
-    return {identifier: package for identifier, package in packages.items() if identifier != own["id"]}
+    # What has no source is ours: for the page also the library of the program.
+    return {identifier: package for identifier, package in packages.items()
+            if identifier != own["id"] and package["source"]}
 
 
 def texts_of(package):
@@ -129,7 +137,7 @@ def document():
     out = ["Licences of the libraries in qnsqy-cbom",
            "",
            "qnsqy-cbom itself is under the Apache License, Version 2.0 (see LICENSE).",
-           "The program also holds the libraries below, each under its own licence.",
+           f"The {'page' if PAGE else 'program'} also holds the libraries below, each under its own licence.",
            "Where a library offers a choice of licences, all the texts it carries are here.",
            "Made by scripts/gen-licenses.py. Do not change it by hand.",
            "",
@@ -159,7 +167,7 @@ def document():
     out += ["", "What a finished program holds besides these libraries", ""]
     out += ["* The standard library of Rust, under the MIT licence or the Apache License 2.0.",
             "  Its notices, and those of its parts, are in the file COPYRIGHT-library.html of",
-            "  the Rust version that built the program. The archives of a release hold it."]
+            "  the Rust version that built the program." + ("" if PAGE else " The archives of a release hold it.")]
     if windows:
         out += ["* In the Windows program: parts of the runtime library of GCC, under the GNU",
                 "  General Public License 3 with the GCC Runtime Library Exception 3.1, which",
@@ -186,8 +194,8 @@ def main():
                 same = handle.read() == text
         except FileNotFoundError:
             same = False
-        print("THIRD-PARTY-LICENSES.txt is up to date" if same else
-              "THIRD-PARTY-LICENSES.txt is not up to date: run scripts/gen-licenses.py")
+        name = os.path.basename(OUT)
+        print(f"{name} is up to date" if same else f"{name} is not up to date: run scripts/gen-licenses.py{' --page' * PAGE}")
         return 0 if same else 1
     with open(OUT, "w", encoding="utf-8") as handle:
         handle.write(text)

@@ -205,6 +205,12 @@ impl ReadAt for InMemory {
     }
 }
 
+/// Bytes in memory, to be read at any place.
+#[must_use]
+pub fn in_memory(bytes: Vec<u8>) -> Rc<dyn ReadAt> {
+    Rc::new(InMemory(Rc::new(Zeroizing::new(bytes))))
+}
+
 #[derive(Debug)]
 enum Source {
     /// An open file and its path (for error messages)

@@ -464,7 +464,7 @@ impl Directory {
     }
 }
 
-/// Images that lie on disk as folders: an OCI image layout, or what `docker
+/// Images that are folders: an OCI image layout, or what `docker
 /// save` writes once it is unpacked. Each has its lists at the top, and its
 /// layers in files of their own, like the tar file of the same image.
 #[derive(Default)]
@@ -477,12 +477,17 @@ impl Folders {
         self.0.is_empty()
     }
 
-    /// Look at one file on disk, with what was read of it when it is a layer.
-    pub(super) fn file(&mut self, path: &Path, view: &mut FileView, layer: Option<Layer>) {
+    /// Look at one file, with what was read of it when it is a layer.
+    /// `is_file` says whether there is a file at a path.
+    pub(super) fn file(
+        &mut self,
+        path: &Path,
+        is_file: &dyn Fn(&Path) -> bool,
+        view: &mut FileView,
+        layer: Option<Layer>,
+    ) {
         let up = |steps: usize| path.ancestors().nth(steps);
-        let has = |folder: &Path, name: &str| {
-            std::fs::symlink_metadata(folder.join(name)).is_ok_and(|m| m.is_file())
-        };
+        let has = |folder: &Path, name: &str| is_file(&folder.join(name));
         let in_blobs = up(2).is_some_and(|dir| dir.ends_with("blobs"));
         let is_list = LISTS.iter().any(|name| path.ends_with(name));
         // A folder without its lists is no image, whatever lies in it.
@@ -538,7 +543,7 @@ mod tests {
     use crate::archive::testing::{gzip, tar, zip_deflated, zip_stored, zstandard};
     use crate::archive::volume_of;
     use crate::model::{Inventory, Occurrence};
-    use crate::scan::{scan, ScanOptions};
+    use crate::scan::{scan, scan_given, Given, ScanOptions};
 
     const SOURCE: &[u8] = b"import hashlib\nhashlib.sha256(data)\n";
     /// Packed with a dictionary, which has the number 1.
@@ -1033,6 +1038,29 @@ mod tests {
         match name.strip_suffix(".tgz") {
             Some(stem) => format!("{name}!/{stem}.tar"),
             None => name.to_string(),
+        }
+    }
+
+    /// A page in a browser is given the files of a folder, not the folder.
+    #[test]
+    fn an_image_whose_files_are_given_has_its_marks() {
+        let given = |files: &Files| {
+            let files = files
+                .iter()
+                .map(|(name, data)| Given::held(name, data.clone()));
+            let options = ScanOptions::at(1_800_000_000);
+            scan_given("image", files.collect(), &options, &mut |_, _, _| {})
+        };
+        for files in both_forms() {
+            for folder in ["", "some/image/"] {
+                let mut files = below(folder, &files);
+                let inv = given(&files);
+                assert_eq!(said(&inv), marked(), "{folder}");
+                assert!(!inv.scan.is_incomplete(), "{folder}");
+                // Without its first layer the order is not known as a whole.
+                files.remove(0);
+                assert_eq!(given(&files).scan.partly_read, 1, "{folder}");
+            }
         }
     }
 

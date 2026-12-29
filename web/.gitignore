@@ -1,0 +1,4 @@
+# Made by build.sh.
+/target/
+/site/pkg/
+/site/index.html
