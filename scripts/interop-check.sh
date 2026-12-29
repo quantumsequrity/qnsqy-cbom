@@ -2361,15 +2361,19 @@ if q openssl req -x509 -newkey rsa:2048 -nodes -keyout "$wo/k.key" -out "$wo/mad
   scan_to "$wo/cut" wo-cut
   check_jq "tar: an archive that is cut off inside a certificate is reported as read in part" "$a/wo-cut.json" \
     '[.metadata.properties[] | select(.name == "qnsqy-cbom:scan.partlyReadPath") | .value] | any(startswith("a.tar"))'
-  # A certificate is self-signed where its key identifiers say so; equal
-  # names alone say who claims to have issued it.
+  # A certificate is self-signed where its own key shows the signature as its
+  # own. Equal names alone say who claims to have issued it.
   q openssl req -x509 -key "$wo/k.key" -out "$wo/self/plain.crt" -subj "/CN=no-identifiers.test" -days 30 \
     -addext subjectKeyIdentifier=none -addext authorityKeyIdentifier=none
   cp "$wo/made/one.crt" "$wo/self/"
-  if q openssl x509 -in "$wo/self/plain.crt" -noout; then
+  # The same name for the issuer, and another key.
+  q openssl req -x509 -newkey rsa:2048 -nodes -keyout "$wo/k2.key" -out "$wo/k2.crt" -subj "/CN=by-another.test" -days 30
+  q openssl req -new -key "$wo/k.key" -out "$wo/k.csr" -subj "/CN=by-another.test"
+  q openssl x509 -req -in "$wo/k.csr" -CA "$wo/k2.crt" -CAkey "$wo/k2.key" -set_serial 7 -days 30 -out "$wo/self/by-another.crt"
+  if q openssl x509 -in "$wo/self/plain.crt" -noout && q openssl x509 -in "$wo/self/by-another.crt" -noout; then
     scan_to "$wo/self" wo-self
-    check_jq "x509: a certificate with both key identifiers is self-signed, and one with none is only issued under its own name" "$a/wo-self.json" \
-      "def of(\$n): .components[] | select(.name == \$n) | [$(prop x509.selfSigned), $(prop x509.selfIssued)]; [of(\"CN=one.form.test\"), of(\"CN=no-identifiers.test\")] | .[0] == [\"true\", \"true\"] and .[1][0] != \"true\" and .[1][1] == \"true\""
+    check_jq "x509: a certificate that its own key has signed is self-signed, with identifiers of the key and without" "$a/wo-self.json" \
+      "def of(\$n): .components[] | select(.name == \$n) | [$(prop x509.selfSigned), $(prop x509.selfSignedBy), $(prop x509.selfIssued)]; [of(\"CN=one.form.test\"), of(\"CN=no-identifiers.test\"), of(\"CN=by-another.test\")] | .[0] == [\"true\", \"signature\", \"true\"] and .[1] == .[0] and .[2] == [\"false\", \"signature\", \"true\"]"
   fi
   # A signed update of the firmware's list `db`: a time, the head of the
   # signature, the signature, and a list with one certificate.
@@ -2391,7 +2395,7 @@ if q openssl req -x509 -newkey rsa:2048 -nodes -keyout "$wo/k.key" -out "$wo/mad
 else
   skipped+=("OpenSSL (names and identifiers)")
 fi
-rm -f "$wo/k.key"
+rm -f "$wo/k.key" "$wo/k2.key"
 # Servers for directories, names and mail. What is turned off, and the names
 # and values of keys, stay out of the report.
 mkdir -p "$work/old-servers"

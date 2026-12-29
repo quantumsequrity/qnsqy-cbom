@@ -477,12 +477,27 @@ pub fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
+/// A path of Windows, with `/`, without the prefix that `canonicalize` puts
+/// before it for long paths: `//?/C:/x` is `C:/x`, and `//?/UNC/server/x` is
+/// `//server/x`.
+#[cfg(any(windows, test))]
+fn without_prefix(text: &str) -> String {
+    let Some(rest) = text.strip_prefix("//?/") else {
+        return text.to_string();
+    };
+    match (rest.strip_prefix("UNC/"), rest.as_bytes()) {
+        (Some(share), _) => format!("//{share}"),
+        (None, [letter, b':', ..]) if letter.is_ascii_alphabetic() => rest.to_string(),
+        _ => text.to_string(),
+    }
+}
+
 /// How a root is shown in outputs: as the user wrote it, with `/`
 /// separators and no trailing slash.
 fn root_label(root: &Path) -> String {
     let text = walk::display_path(root.as_os_str());
     #[cfg(windows)]
-    let text = text.replace('\\', "/");
+    let text = without_prefix(&text.replace('\\', "/"));
     let trimmed = text.trim_end_matches('/');
     if trimmed.is_empty() {
         "/".to_string()
@@ -521,7 +536,14 @@ fn folders_above(root: &Path) -> String {
 fn ignore_set(root: &Path, options: &ScanOptions, inventory: &mut Inventory) -> Result<IgnoreSet> {
     let mut set = IgnoreSet::new();
     for pattern in &options.ignore {
-        set.add(pattern)?;
+        // Windows writes a path with `\`, and so does its command line. In an
+        // ignore file, which goes with the files from system to system, `/`
+        // is the only way.
+        if cfg!(windows) {
+            set.add(&pattern.replace('\\', "/"))?;
+        } else {
+            set.add(pattern)?;
+        }
     }
     if options.use_ignore_file {
         let path = root.join(IGNORE_FILE);
@@ -757,6 +779,23 @@ pub fn scan_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `canonicalize` gives a path on Windows with the prefix for long paths.
+    /// The server for AI agents names its folders so.
+    #[test]
+    fn a_root_is_named_without_the_prefix_for_long_paths() {
+        for (path, name) in [
+            ("//?/C:/nginx", "C:/nginx"),
+            ("//?/c:", "c:"),
+            ("//?/UNC/server/share/x", "//server/share/x"),
+            ("//?/Volume{0a}/x", "//?/Volume{0a}/x"),
+            ("//server/share", "//server/share"),
+            ("C:/nginx", "C:/nginx"),
+            (".", "."),
+        ] {
+            assert_eq!(without_prefix(path), name);
+        }
+    }
 
     /// An OpenSSH public key line whose key bytes are filler.
     fn key_line() -> String {

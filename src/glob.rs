@@ -12,7 +12,8 @@
 //!   `certs/*.pem`). A leading `/` or `./` is allowed and means the same.
 //! - A pattern that ends with `/` matches folders only.
 //! - A line that is empty or starts with `#` is a comment.
-//! - `\` takes the next character literally.
+//! - `\` takes the next character literally. It never stands between folders:
+//!   [`with_slashes`] finds a pattern that was written like that.
 //!
 //! There is no negation (`!pattern`): a tool whose job is an inventory
 //! should not have rules that are easy to get wrong in the direction of
@@ -123,6 +124,23 @@ impl IgnoreSet {
 }
 
 /// Append the regular expression for a pattern body.
+/// The pattern with `/` between its folders, when it has `\` there as Windows
+/// writes a path. Before a letter, a digit, `.` or `_` a `\` has no other use.
+/// In a pattern with a set, `[`, it is not looked for.
+#[must_use]
+pub fn with_slashes(pattern: &str) -> Option<String> {
+    let mut chars = pattern.chars();
+    let mut is_path = false;
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            is_path |= chars
+                .next()
+                .is_some_and(|next| next.is_alphanumeric() || matches!(next, '.' | '_'));
+        }
+    }
+    (is_path && !pattern.contains('[')).then(|| pattern.replace('\\', "/"))
+}
+
 fn translate(body: &str, re: &mut String) -> std::result::Result<(), &'static str> {
     let chars: Vec<char> = body.chars().collect();
     let mut i = 0usize;
@@ -224,6 +242,32 @@ mod tests {
         assert!(rules.is_ignored("dir/x/y", false));
         assert!(rules.is_ignored("]", false));
         assert!(!rules.is_ignored("\\", false));
+    }
+
+    /// `reg\nginx.conf` is a path as Windows shows it. Here the pattern has
+    /// always meant `regnginx.conf`, and that stays: but it is said.
+    #[test]
+    fn a_backslash_between_folders_is_taken_as_ever_and_said() {
+        let mut s = IgnoreSet::new();
+        for (pattern, better) in [
+            (r"reg\nginx.conf", Some("reg/nginx.conf")),
+            (r"C\1", Some("C/1")),
+            (r"a\b\c.pem", Some("a/b/c.pem")),
+            (r"home\.ssh", Some("home/.ssh")),
+            (r"reg\été.conf", Some("reg/été.conf")),
+            (r"certs\sub\*.pem", Some("certs/sub/*.pem")),
+            (r"a\*b", None),
+            (r"\[id\]", None),
+            (r"a\ b", None),
+            (r"\\", None),
+            (r"a\\b", None),
+            ("a/b", None),
+        ] {
+            s.add(pattern).unwrap();
+            assert_eq!(with_slashes(pattern).as_deref(), better, "{pattern}");
+        }
+        assert!(s.is_ignored("regnginx.conf", false));
+        assert!(s.is_ignored("a*b", false) && !s.is_ignored("axb", false));
     }
 
     #[test]

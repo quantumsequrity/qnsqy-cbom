@@ -3,12 +3,12 @@
 
   scripts/gen-npm.py <folder of the release> <new folder>
 
-The folder of the release holds the archives for Linux and SHA256SUMS. Check
-the signature of SHA256SUMS before: this script checks the archives against
+The folder of the release holds the archives and SHA256SUMS. Check the
+signature of SHA256SUMS before: this script checks the archives against
 that list, and nothing else.
 
-Three packages are made: `main`, which a user installs, and one with the
-program for each kind of processor, of which npm takes the one that fits. The
+One package is made with the program for each system, of which npm takes the
+one that fits, and `main`, which a user installs. The
 program is the one of the release, byte for byte. `main` names its SHA-256 and
 compares it before each start. No package has a script that runs while npm
 installs it.
@@ -16,9 +16,11 @@ installs it.
 Nothing is published here. When it is done, the packages with the programs go
 first and `main` last, since it asks for them:
 
-  npm publish <new folder>/linux-x64
-  npm publish <new folder>/linux-arm64
-  npm publish <new folder>/main
+  cd <new folder>/linux-x64 && npm publish      (and each other folder)
+  cd <new folder>/main && npm publish
+
+From inside each folder: npm takes a short path such as npm/main for the name
+of a repository on GitHub.
 
 Needs Python 3 and nothing else.
 """
@@ -29,13 +31,14 @@ import pathlib
 import re
 import sys
 import tarfile
+import zipfile
 
 NAME = "qnsqy-cbom"
 SCOPE = "@quantumsequrity"
 ADDRESS = "https://github.com/quantumsequrity/qnsqy-cbom"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SUMMARY = (
-    "Offline cryptography inventory for Linux: finds keys, certificates, encrypted data and "
+    "Offline cryptography inventory: finds keys, certificates, encrypted data and "
     "protocol settings in files and writes a CycloneDX Cryptography Bill of Materials (CBOM), "
     "with an MCP server for AI agents"
 )
@@ -43,8 +46,15 @@ WORDS = [
     "cbom", "cryptography", "post-quantum", "pqc", "cyclonedx", "sbom", "inventory", "scanner",
     "security", "ml-kem", "ml-dsa", "mcp", "mcp-server", "model-context-protocol", "cli",
 ]
-# The name of the archive for a processor, and the names of npm for it.
-SYSTEMS = {"linux-x86_64": ("linux-x64", "x64"), "linux-aarch64": ("linux-arm64", "arm64")}
+# The archive for a system: its name in npm, what npm calls the system and the
+# processors, and the name for people. Windows on ARM runs programs for x64.
+SYSTEMS = {
+    "linux-x86_64": ("linux-x64", "linux", ["x64"], "Linux on 64-bit Intel and AMD"),
+    "linux-aarch64": ("linux-arm64", "linux", ["arm64"], "Linux on 64-bit ARM"),
+    "macos-aarch64": ("darwin-arm64", "darwin", ["arm64"], "macOS on Apple's processors"),
+    "macos-x86_64": ("darwin-x64", "darwin", ["x64"], "macOS on Intel"),
+    "windows-x86_64": ("win32-x64", "win32", ["x64", "arm64"], "Windows"),
+}
 LICENCES = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES.txt", "COPYRIGHT-library.html"]
 
 
@@ -75,6 +85,13 @@ def as_json(value):
 def files_of(archive, top):
     """The files at the top of an archive, by name."""
     found = {}
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as pack:
+            for name in pack.namelist():
+                parts = name.split("/")
+                if len(parts) == 2 and parts[0] == top and parts[1]:
+                    found[parts[1]] = pack.read(name)
+        return found
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
             parts = member.name.split("/")
@@ -99,30 +116,31 @@ def main():
         sums[file] = value
 
     checksums, parts, manual = {}, {}, None
-    for system, (short, processor) in SYSTEMS.items():
+    for system, (short, platform, processors, people) in SYSTEMS.items():
         top = f"{NAME}-{version}-{system}"
-        archive = release / f"{top}.tar.gz"
+        windows = platform == "win32"
+        program = f"{NAME}.exe" if windows else NAME
+        archive = release / f"{top}.{'zip' if windows else 'tar.gz'}"
         if hashlib.sha256(archive.read_bytes()).hexdigest() != sums.get(archive.name):
             stop(f"{archive.name} does not have the sum in SHA256SUMS")
         files = files_of(archive, top)
-        missing = {NAME, f"{NAME}.1", "sbom.cdx.json", *LICENCES} - files.keys()
+        missing = {program, "sbom.cdx.json", *LICENCES, *([] if windows else [f"{NAME}.1"])} - files.keys()
         if missing:
             stop(f"{archive.name} has no {', '.join(sorted(missing))}")
-        manual = files[f"{NAME}.1"]
-        checksums[short] = hashlib.sha256(files[NAME]).hexdigest()
+        manual = files.get(f"{NAME}.1", manual)
+        checksums[short] = hashlib.sha256(files[program]).hexdigest()
         full = f"{SCOPE}/{NAME}-{short}"
         parts[full] = version
 
         folder = out / short
         folder.mkdir(parents=True)
-        write(folder / NAME, files[NAME], 0o755)
+        write(folder / program, files[program], 0o755)
         for name in [*LICENCES, "sbom.cdx.json"]:
             write(folder / name, files[name])
         write(folder / "README.md", (
             f"# {full}\n\n"
-            f"The program of [{NAME}](https://www.npmjs.com/package/{NAME}) for Linux on "
-            f"{'64-bit ARM' if processor == 'arm64' else '64-bit Intel and AMD'}. npm installs this "
-            f"package by itself where it fits. Install `{NAME}`, not this one.\n\n"
+            f"The program of [{NAME}](https://www.npmjs.com/package/{NAME}) for {people}. npm installs "
+            f"this package by itself where it fits. Install `{NAME}`, not this one.\n\n"
             f"The program is the same, byte for byte, as in the [signed release]({ADDRESS}/releases/tag/v{version}). "
             "The list of its parts is in `sbom.cdx.json`, their licences are in the files beside it.\n"
         ))
@@ -130,13 +148,13 @@ def main():
             "name": full,
             "version": version,
             "description": f"The program of {NAME} for {system}. Install {NAME}, not this package",
-            "keywords": [NAME, "cbom", "cryptography", "linux", processor],
+            "keywords": [NAME, "cbom", "cryptography", system.split("-")[0], *processors],
             **common("packaging/npm"),
-            "os": ["linux"],
-            "cpu": [processor],
+            "os": [platform],
+            "cpu": processors,
             "engines": {"node": ">=18"},
             "preferUnplugged": True,
-            "files": [NAME, *LICENCES, "sbom.cdx.json"],
+            "files": [program, *LICENCES, "sbom.cdx.json"],
         }))
 
     folder = out / "main"

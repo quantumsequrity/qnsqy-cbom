@@ -23,8 +23,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "THIRD-PARTY-LICENSES.txt")
-# macOS is not handed out yet. It is here so that the file fits a program that
-# somebody builds there.
+# Not in the list, because these are built on a Mac: scripts/build-macos.sh.
 EXTRA_TARGETS = ["x86_64-apple-darwin", "aarch64-apple-darwin"]
 # What the linker adds to a finished program: (what, where, the file in licenses/).
 RUNTIMES = [

@@ -20,6 +20,69 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use zeroize::Zeroizing;
 
+/// Why a file or a folder is not read whose content only a cloud store holds.
+pub const AWAY: &str = "its content is not on this computer, only in a cloud store; a scan \
+                        does not fetch it";
+
+/// Whether the content of a file, or the list of a folder, is kept by a cloud
+/// store (OneDrive, iCloud Drive) and not by this computer. Reading it would
+/// fetch it, and a scan uses no network.
+#[must_use]
+pub fn is_away(meta: &Metadata) -> bool {
+    marked_away(marks(meta))
+}
+
+/// The largest property list that iCloud Drive leaves in the place of a file.
+const MAX_LEFT_BY_ICLOUD: u64 = 4096;
+
+/// The name of the file that iCloud Drive has taken away, when this is what it
+/// left there. Up to macOS 13 that is a small property list, `.NAME.icloud`,
+/// and a copy of the folder has it too. Later systems mark the file itself
+/// ([`is_away`]).
+#[must_use]
+pub fn left_by_icloud(path: &Path, meta: &Metadata) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let taken = name.strip_prefix('.')?.strip_suffix(".icloud")?;
+    if taken.is_empty() || meta.len() > MAX_LEFT_BY_ICLOUD {
+        return None;
+    }
+    let (mut file, _) = open_regular(path).ok()??;
+    let mut start = [0; 8];
+    file.read_exact(&mut start).ok()?;
+    (start == *b"bplist00").then(|| taken.to_string())
+}
+
+/// The marks that the system keeps with a file. Linux has none that say where
+/// the content is.
+#[cfg(windows)]
+fn marks(meta: &Metadata) -> u32 {
+    std::os::windows::fs::MetadataExt::file_attributes(meta)
+}
+
+#[cfg(target_os = "macos")]
+fn marks(meta: &Metadata) -> u32 {
+    std::os::macos::fs::MetadataExt::st_flags(meta)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn marks(_meta: &Metadata) -> u32 {
+    0
+}
+
+/// Whether one of these marks says that the content is elsewhere.
+fn marked_away(marks: u32) -> bool {
+    let away = if cfg!(windows) {
+        // FILE_ATTRIBUTE_OFFLINE, _RECALL_ON_OPEN and _RECALL_ON_DATA_ACCESS
+        0x0000_1000 | 0x0004_0000 | 0x0040_0000
+    } else if cfg!(target_os = "macos") {
+        // SF_DATALESS
+        0x4000_0000
+    } else {
+        0
+    };
+    marks & away != 0
+}
+
 /// Open a regular file for reading without following a symbolic link.
 ///
 /// Returns `None` when the path is a symbolic link or is not a regular file
@@ -27,11 +90,17 @@ use zeroize::Zeroizing;
 ///
 /// # Errors
 ///
-/// When the file cannot be opened or examined.
+/// When the file cannot be opened or examined, and when its content is not on
+/// this computer.
 pub fn open_regular(path: &Path) -> Result<Option<(File, Metadata)>> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
+        if cfg!(target_os = "macos")
+            && std::fs::symlink_metadata(path).is_ok_and(|meta| is_away(&meta))
+        {
+            return Err(Error::io(path, std::io::Error::other(AWAY)));
+        }
         // O_NOFOLLOW: a symbolic link is refused (ELOOP), not followed.
         // O_NONBLOCK: opening a pipe returns at once instead of waiting for
         // a writer; the type check below then turns it away.
@@ -57,6 +126,9 @@ pub fn open_regular(path: &Path) -> Result<Option<(File, Metadata)>> {
         let link_meta = std::fs::symlink_metadata(path).map_err(|e| Error::io(path, e))?;
         if !link_meta.is_file() {
             return Ok(None);
+        }
+        if is_away(&link_meta) {
+            return Err(Error::io(path, std::io::Error::other(AWAY)));
         }
         let file = File::open(path).map_err(|e| Error::io(path, e))?;
         let meta = file.metadata().map_err(|e| Error::io(path, e))?;
@@ -675,6 +747,9 @@ pub fn write_file(dest: &Path, bytes: &[u8], overwrite: bool) -> Result<()> {
 ///
 /// When the file cannot be read or is larger than `cap`.
 pub fn read_document(path: &Path, cap: u64) -> Result<Vec<u8>> {
+    if std::fs::metadata(path).is_ok_and(|meta| is_away(&meta)) {
+        return Err(Error::io(path, std::io::Error::other(AWAY)));
+    }
     let file = File::open(path).map_err(|e| Error::io(path, e))?;
     let meta = file.metadata().map_err(|e| Error::io(path, e))?;
     if !meta.is_file() {
@@ -708,6 +783,46 @@ pub fn read_document(path: &Path, cap: u64) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What Windows and macOS keep with a file: first those whose content is
+    /// elsewhere, then such as every computer has.
+    #[test]
+    fn the_marks_of_a_file_that_is_elsewhere() {
+        let (away, here): (&[u32], &[u32]) = if cfg!(windows) {
+            // OneDrive, only in the cloud; a folder of a store; the mark of
+            // `attrib +O`. Then: an ordinary file, one of OneDrive that is
+            // here, one that is always kept here; compressed, encrypted,
+            // sparse, left out of the index; a file of the system.
+            (
+                &[0x0050_1620, 0x0040_0010, 0x0004_0010, 0x1020],
+                &[
+                    0x20,
+                    0x0420,
+                    0x0008_0420,
+                    0x0820,
+                    0x4020,
+                    0x0220,
+                    0x2020,
+                    0x26,
+                ],
+            )
+        } else if cfg!(target_os = "macos") {
+            // Compressed, hidden, protected and linked files of the system
+            // are here.
+            (
+                &[0x4000_0000, 0x4000_0020],
+                &[0, 0x20, 0x8000, 0x0008_0000, 0x0010_0000, 0x0080_0000],
+            )
+        } else {
+            (&[], &[0, u32::MAX])
+        };
+        for marks in away {
+            assert!(marked_away(*marks), "{marks:#x}");
+        }
+        for marks in here {
+            assert!(!marked_away(*marks), "{marks:#x}");
+        }
+    }
 
     fn limits() -> Limits {
         Limits {

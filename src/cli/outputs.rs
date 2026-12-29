@@ -2,7 +2,7 @@
 //! here.
 
 use crate::assess::policy;
-use crate::destination::Destination;
+use crate::destination::{Destination, LETTERS_ALIKE};
 use crate::error::{terminal, Error, Result};
 use crate::output::Format;
 use crate::sandbox;
@@ -31,6 +31,16 @@ fn extra_outputs(items: &[String]) -> Result<Vec<(Format, PathBuf)>> {
         list.push((Format::parse(format)?, PathBuf::from(path)));
     }
     Ok(list)
+}
+
+/// A path to compare with others. Where large and small letters are the same
+/// in the names of files, two paths that differ in them only are one.
+fn alike(path: PathBuf) -> PathBuf {
+    if LETTERS_ALIKE {
+        PathBuf::from(path.to_string_lossy().to_lowercase())
+    } else {
+        path
+    }
 }
 
 impl Outputs {
@@ -62,7 +72,7 @@ impl Outputs {
         }
         let mut places = BTreeSet::new();
         for to in outputs.all() {
-            if !places.insert(to.resolved()?) {
+            if !places.insert(alike(to.resolved()?)) {
                 return Err(Error::Refused(format!(
                     "two outputs name {}{}",
                     to.name().display(),
@@ -79,7 +89,7 @@ impl Outputs {
             .filter(|name| policy::Policy::built_in(name).is_none())
             .map(Path::new);
         for path in inputs.map(PathBuf::as_path).chain(policies) {
-            let resolved = path.canonicalize().map_err(|e| Error::io(path, e))?;
+            let resolved = alike(path.canonicalize().map_err(|e| Error::io(path, e))?);
             let input = std::fs::metadata(path).map_err(|e| Error::io(path, e))?;
             if places.contains(&resolved) || outputs.all().any(|to| to.replaces(&input)) {
                 return Err(Error::Refused(format!(

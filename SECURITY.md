@@ -25,7 +25,7 @@ The files that it scans are not trusted. A scanned file may be malformed on purp
 
 ## How it writes results
 
-* A result file is created for its owner only. It is written under a temporary name and moved into place when it is whole.
+* On Linux and macOS a result file is created for its owner only. On Windows it gets the rights that its folder hands on. It is written under a temporary name and moved into place when it is whole.
 * An existing file is replaced only with `--force`, and only when it is a normal file. A pipe or a device such as `/dev/null` is written into and stays what it is. A link that you name as an output is followed, so its target is written and the link stays.
 * An output does not take the place of a file that the command names as its input (an SBOM, a CBOM, a baseline, a policy, a single scanned file). `--force` does not change that.
 * When a command writes several results and one of them cannot be written in full, no file is put in place.

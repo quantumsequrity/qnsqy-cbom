@@ -1,18 +1,29 @@
-# Formula for Homebrew on Linux. scripts/build-release.sh fills in the words
-# between two signs % from the release that it built.
+# Formula for Homebrew on macOS and Linux. scripts/build-release.sh fills in the
+# words between two signs % from the release that it built.
 class QnsqyCbom < Formula
   desc "Lists the cryptography in files as a CBOM, offline"
   homepage "%HOMEPAGE%"
-  url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-x86_64.tar.gz"
-  sha256 "%SHA256_LINUX_X86_64%"
   license "Apache-2.0"
 
-  depends_on :linux
+  on_macos do
+    on_arm do
+      url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-macos-aarch64.tar.gz"
+      sha256 "%SHA256_MACOS_AARCH64%"
+    end
+    on_intel do
+      url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-macos-x86_64.tar.gz"
+      sha256 "%SHA256_MACOS_X86_64%"
+    end
+  end
 
   on_linux do
     on_arm do
       url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-aarch64.tar.gz"
       sha256 "%SHA256_LINUX_AARCH64%"
+    end
+    on_intel do
+      url "%DOWNLOADS%/qnsqy-cbom-%VERSION%-linux-x86_64.tar.gz"
+      sha256 "%SHA256_LINUX_X86_64%"
     end
   end
 

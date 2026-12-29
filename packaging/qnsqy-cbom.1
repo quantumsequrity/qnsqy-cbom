@@ -1,5 +1,5 @@
 .\" Made by scripts/gen-cli-pages.py from the help of the program.
-.TH QNSQY\-CBOM 1 "" "qnsqy\-cbom 1.0.0" "User Commands"
+.TH QNSQY\-CBOM 1 "" "qnsqy\-cbom 1.1.0" "User Commands"
 .SH NAME
 qnsqy\-cbom \- list the cryptography in files, programs and settings (CBOM)
 .SH SYNOPSIS
@@ -49,7 +49,7 @@ Files and folders to scan
 Also inventory loaded libraries and kernel and CPU capabilities on Linux. With no PATH, read only the running system
 .TP
 \fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
-Write the result to this file (created owner\-only; not replaced unless \-\-force is given). "\-" is standard output
+Write the result to this file (on Linux and macOS created for the owner only; not replaced unless \-\-force is given). "\-" is standard output
 .TP
 \fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
 The format of the result: text, cyclonedx, cyclonedx\-1.6, spdx (2.3), spdx\-3.0.1, sarif, markdown, csv, html, jsonl. Default: text on the terminal; with \-\-output, the format the file name suggests, else cyclonedx
@@ -156,7 +156,7 @@ Judge a CBOM that exists, of this tool or of another, by the rules and policies 
 The CBOM to judge: a CycloneDX 1.6 or 1.7 file in JSON, written by this tool or by another (a tool that reads source code, for one). It is not changed
 .TP
 \fB\-o\fR, \fB\-\-output\fR \fIFILE\fR
-Write the result to this file (created owner\-only; not replaced unless \-\-force is given). "\-" is standard output
+Write the result to this file (on Linux and macOS created for the owner only; not replaced unless \-\-force is given). "\-" is standard output
 .TP
 \fB\-f\fR, \fB\-\-format\fR \fIFORMAT\fR
 The format of the result: text, cyclonedx (the document itself, with the findings added to each asset), spdx (2.3), spdx\-3.0.1, sarif, markdown, csv, html, jsonl. Default: text on the terminal; with \-\-output, the format the file name suggests, else cyclonedx

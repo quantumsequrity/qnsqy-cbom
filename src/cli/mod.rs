@@ -137,8 +137,8 @@ pub struct ScanArgs {
     #[arg(long)]
     pub running: bool,
 
-    /// Write the result to this file (created owner-only; not replaced
-    /// unless --force is given). "-" is standard output
+    /// Write the result to this file (on Linux and macOS created for the owner only;
+    /// not replaced unless --force is given). "-" is standard output
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
 
@@ -344,8 +344,8 @@ pub struct AssessArgs {
     #[arg(value_name = "CBOM")]
     pub cbom: PathBuf,
 
-    /// Write the result to this file (created owner-only; not replaced
-    /// unless --force is given). "-" is standard output
+    /// Write the result to this file (on Linux and macOS created for the owner only;
+    /// not replaced unless --force is given). "-" is standard output
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
 

@@ -254,6 +254,8 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
         out.push_str("</table>\n");
     }
 
+    super::ready::html(&mut out, inv);
+
     // The findings, in the order of work.
     for category in Category::ALL {
         let list: Vec<&Finding> = inv

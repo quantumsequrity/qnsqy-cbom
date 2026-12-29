@@ -43,7 +43,10 @@ jobs:
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir release --pattern '*.tar.gz' --pattern 'SHA256SUMS*'
           gpg --batch --quiet --import SIGNING-KEY.asc
           cd release
-          gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep "^\[GNUPG:\] VALIDSIG .*$KEY$"
+          said="$(gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS)"
+          grep "^\[GNUPG:\] VALIDSIG .*$KEY$" <<< "$said"
+          # A signature of a key that is neither revoked nor expired.
+          grep '^\[GNUPG:\] GOODSIG ' <<< "$said"
           sha256sum --check --strict --ignore-missing SHA256SUMS
           for pair in x86_64:amd64 aarch64:arm64 i686:386; do
             name="qnsqy-cbom-$VERSION-linux-${pair%:*}"

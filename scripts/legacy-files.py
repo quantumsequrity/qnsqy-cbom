@@ -243,7 +243,13 @@ def make_old_files(m):
     m.write(gskit, "key.sth", FILLER[:129])
     m.write("A25 Bouncy Castle keystore (.bks)", "old.bks", struct.pack(">I", 2) + struct.pack(">I", 20) + FILLER[:20] + struct.pack(">I", 1024) + FILLER[:500])
     m.tool("A26 certificates signed with MD5 and SHA-1", "cp $K/md5.crt a.crt; cp $K/sha1.crt b.crt; cp $K/dsa.crt c.crt")
-    m.write("A27 certificate signed with MD2", "root.cer", der.replace(bytes.fromhex("2a864886f70d010104"), bytes.fromhex("2a864886f70d010102")))
+    # No tool signs with MD2 any more. The name of the hash stands in the
+    # certificate and in the block that the key signs. The digest is any one.
+    with open(os.path.join(m.keys, "md2.block"), "wb") as block:
+        block.write(bytes.fromhex("3020300c06082a864886f70d020205000410") + FILLER[:16])
+    m.output("openssl pkeyutl -sign -inkey r1024.pem -in md2.block -out md2.signature")
+    md2 = der.replace(bytes.fromhex("2a864886f70d010104"), bytes.fromhex("2a864886f70d010102"))
+    m.write("A27 certificate signed with MD2", "root.cer", md2[:-128] + m.key("md2.signature"))
     m.tool("A28 S-MIME message with RC2-40", rf"printf 'x\n' | openssl smime {OLD} -encrypt -rc2-40 -out m.eml $K/sha1.crt")
     m.tool("A29 S-MIME message with single DES", rf"printf 'x\n' | openssl cms {OLD} -encrypt -des-cbc -outform DER -out m.p7m $K/sha1.crt")
     m.tool("A30 output of openssl enc, DES", rf"printf 'x\n' | openssl enc {OLD} -des-cbc -k x -md md5 -out f.enc")

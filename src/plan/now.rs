@@ -397,7 +397,7 @@ impl<'a> Software<'a> {
     fn in_the_cbom(&self) -> String {
         let first = "The CBOM does not say which library this program uses.";
         let list = |names: Vec<&str>| names.into_iter().take(5).collect::<Vec<_>>().join(", ");
-        let have = list(self.all.have.iter().map(String::as_str).collect());
+        let have = list(self.all.have.keys().map(String::as_str).collect());
         let lack = list(self.all.lack.keys().map(String::as_str).collect());
         match (have.is_empty(), lack.is_empty()) {
             (true, true) => {

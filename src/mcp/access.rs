@@ -136,6 +136,11 @@ impl Access {
             && name
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+        if is_device(name) {
+            return Err(Refusal::new(
+                "Windows keeps this name for a device. Take another name for the file.",
+            ));
+        }
         let format = Format::from_file_name(name).filter(|_| plain);
         format
             .map(|format| (folder.join(name), format))
@@ -146,6 +151,18 @@ impl Access {
                     endings!()
                 ))
             })
+    }
+}
+
+/// Whether Windows gives this name to a device, whatever ending it has: what
+/// is written there is gone. Such a name is refused on every system, because
+/// a folder can be shared.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    match stem.as_bytes() {
+        b"CON" | b"PRN" | b"AUX" | b"NUL" => true,
+        [b'C', b'O', b'M', number] | [b'L', b'P', b'T', number] => number.is_ascii_digit(),
+        _ => false,
     }
 }
 
@@ -259,9 +276,25 @@ mod tests {
             "a.json\n",
             "a b.json",
             "a\u{202e}.json",
+            // Windows gives these names to devices, whatever follows.
+            "NUL.json",
+            "con.md",
+            "Aux.cdx.json",
+            "PRN.html",
+            "com1.csv",
+            "LPT9.spdx.json",
             &format!("{}.json", "a".repeat(200)),
         ] {
             assert!(access.file(wrong).is_err(), "{wrong:?}");
+        }
+        for right in [
+            "console.json",
+            "null.md",
+            "com.csv",
+            "com10.csv",
+            "a.nul.json",
+        ] {
+            assert!(access.file(right).is_ok(), "{right}");
         }
     }
 }

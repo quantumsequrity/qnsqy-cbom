@@ -2,24 +2,26 @@
 //! revocation lists.
 //!
 //! Names, validity, serial number and extensions are read with the
-//! `x509-parser` crate (parsing only: no signature is verified, and no trust
-//! decision is made). The algorithms are read with this tool's own reader,
-//! so that an algorithm the crate does not know is still reported by its
-//! identifier.
+//! `x509-parser` crate, for parsing only. The algorithms are read with this
+//! tool's own reader, so that an algorithm the crate does not know is still
+//! reported by its identifier. No trust decision is made: the one signature
+//! that is looked at is that of a certificate on itself, to find out whether
+//! its own RSA key has made it.
 
 use super::keys::{self, KeyFacts};
 use crate::knowledge::oids::{self, Meaning};
 use crate::model::{
     AlgorithmSpec, Asset, AssetKind, Basis, CertExtension, CertState, CertificateAsset, Family,
-    Fingerprint, Found, MaterialAsset, MaterialType, Occurrence, Related, RsaScheme,
+    Fingerprint, Found, HashAlg, MaterialAsset, MaterialType, Occurrence, Related, RsaScheme,
 };
 use crate::parse::ber::{self, tag, AlgorithmIdentifier};
-use crate::parse::{hex, sha256_hex};
+use crate::parse::{hex, prime, sha256_hex};
 use ::time::format_description::well_known::Rfc3339;
 use ::time::OffsetDateTime;
 use x509_parser::asn1_rs::Tag;
 use x509_parser::objects::{oid2abbrev, oid_registry};
 use x509_parser::prelude::*;
+use x509_parser::public_key::PublicKey;
 
 /// A timestamp in RFC 3339, in UTC.
 #[must_use]
@@ -362,6 +364,79 @@ fn name_text(name: &X509Name<'_>) -> String {
         .join(", ")
 }
 
+/// How it is known whether a certificate is signed with its own key.
+pub(crate) const SELF_SIGNED_BY: &str = "x509.selfSignedBy";
+/// The value when the signature was tried with the key.
+pub(crate) const BY_THE_SIGNATURE: &str = "signature";
+
+/// Whether these bytes are the DER of a digest (`DigestInfo` of RFC 8017,
+/// section 9.2) of this hash and nothing else: `SEQUENCE { SEQUENCE { OID,
+/// NULL }, OCTET STRING }`, the NULL also left out. Every length is short and
+/// has to fit. Whoever looks away from one of these points takes a number that
+/// somebody without the key has made.
+fn is_digest_info(bytes: &[u8], hash: HashAlg) -> bool {
+    let [0x30, whole, 0x30, first, rest @ ..] = bytes else {
+        return false;
+    };
+    let Some((algorithm, digest)) = rest.split_at_checked(usize::from(*first)) else {
+        return false;
+    };
+    let algorithm = algorithm.strip_suffix(&[0x05, 0]).unwrap_or(algorithm);
+    let ([0x06, long, oid @ ..], [0x04, size, digest @ ..]) = (algorithm, digest) else {
+        return false;
+    };
+    usize::from(*whole) == rest.len() + 2
+        && usize::from(*long) == oid.len()
+        && usize::from(*size) == digest.len()
+        && u32::from(*size) * 8 == hash.output_bits()
+        && ber::oid_to_string(oid).and_then(|oid| oids::hash(&oid)) == Some(hash)
+}
+
+/// Whether the key that a certificate carries has made the signature on it.
+/// The right RSA key turns a signature of PKCS #1 v1.5 into the block of RFC
+/// 8017, section 9.2: `00 01 FF ... FF 00` and the DER of the digest up to its
+/// end. Another key gives a number without a form. `None` when this cannot be
+/// tried: another kind of signature, or numbers that are too large. Whether
+/// the digest is that of the certificate is not looked at.
+fn made_with_own_key(cert: &X509Certificate<'_>, signature: &AlgorithmSpec) -> Option<bool> {
+    if signature.rsa_scheme != Some(RsaScheme::Pkcs1v15Signature) {
+        return None;
+    }
+    let hash = signature.digest?;
+    let key = match cert.public_key().parsed().ok()? {
+        PublicKey::RSA(key) => key,
+        // A key that was not read may be the one.
+        PublicKey::Unknown(_) => return None,
+        // Such a signature is made with an RSA key, so with another one.
+        _ => return Some(false),
+    };
+    let without_zeros = |number: &[u8]| -> Vec<u8> {
+        number
+            .iter()
+            .copied()
+            .skip_while(|byte| *byte == 0)
+            .collect()
+    };
+    let (n, e) = (without_zeros(key.modulus), without_zeros(key.exponent));
+    let made = without_zeros(&cert.signature_value.data);
+    if (made.len(), &made) >= (n.len(), &n) {
+        return Some(false);
+    }
+    if e.len() > 4 {
+        return None;
+    }
+    let exponent = e.iter().fold(0, |all, byte| (all << 8) | u32::from(*byte));
+    let block = prime::power_modulo(&made, exponent, &n)?;
+    let digest = block.strip_prefix(&[0, 1]).and_then(|rest| {
+        let filled = rest.iter().take_while(|byte| **byte == 0xff).count();
+        (filled >= 8)
+            .then(|| rest.get(filled..))
+            .flatten()?
+            .strip_prefix(&[0])
+    });
+    Some(digest.is_some_and(|digest| is_digest_info(digest, hash)))
+}
+
 /// Add an X.509 certificate to the result. Returns its identifier, or
 /// `None` when `der` is not a certificate.
 pub fn certificate(
@@ -406,8 +481,14 @@ pub fn certificate(
     // identical". So it is called self-signed only when both identifiers are
     // there and equal, and another key is taken for the issuer's when they
     // differ.
+    //
+    // Identifiers are what a certificate says of itself. An RSA signature is
+    // tried with the key, and what comes out counts.
     let self_issued = tbs.subject.as_raw() == tbs.issuer.as_raw();
-    let same_key = usage.same_key();
+    let tried = self_issued
+        .then(|| made_with_own_key(&cert, &signature_spec(&sig_alg, None)))
+        .flatten();
+    let same_key = tried.or_else(|| usage.same_key());
     let own_key_signs = self_issued && same_key != Some(false);
     let sig_spec = signature_spec(&sig_alg, own_key_signs.then_some(&key.spec));
     // The scheme and digest are read from the certificate. The signer's key
@@ -506,6 +587,14 @@ pub fn certificate(
             "x509.selfSigned",
             (self_issued && same_key == Some(true)).to_string(),
         );
+    }
+    if self_issued && same_key.is_some() {
+        let how = if tried.is_some() {
+            BY_THE_SIGNATURE
+        } else {
+            "identifiers"
+        };
+        asset = asset.with(SELF_SIGNED_BY, how);
     }
     if let Some(ku) = &usage.key_usage {
         asset = asset.with("x509.keyUsage", ku.clone());
@@ -1219,6 +1308,112 @@ pub(super) mod tests {
         assert_eq!(key, "ECDSA-P-256 public key");
         assert!(usage.is_some());
         assert_eq!(confidentiality.as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn an_rsa_signature_shows_which_key_has_made_it() {
+        // Three certificates of one key and one name, made with OpenSSL:
+        // signed with that key (MD5, and SHA-1) and without identifiers of
+        // keys, and signed with another key (SHA-1) while the identifiers
+        // say that it was its own.
+        const MD5: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBBAUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
+             dDAgFw0yNjEyMjkxMTU4MjZaGA8yMDUxMDgyMDExNTgyNlowFDESMBAGA1UEAwwJcm9v\
+             dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
+             sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMT\
+             MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQQFAANBALvZo+4UPoGt5NBYckYJ\
+             ZAvgM9JzbjNcduxEvVJj2qqcr50DsEqp40zwMJoM4s8CzbCNvDEHoP5mEIx1eMdeRoA=";
+        const SHA1: &str = "MIIBLTCB2KADAgECAgEBMA0GCSqGSIb3DQEBBQUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
+             dDAgFw0yNjEyMjkxMTU4NDNaGA8yMDUxMDgyMDExNTg0M1owFDESMBAGA1UEAwwJcm9v\
+             dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
+             sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMT\
+             MBEwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQUFAANBAF2iUs7AQ54Ms+ijsMfS\
+             M9eyhnJQD9xl/eoa6/ATX6xRi64n3p9STTsqem9uWWzASErut6A6pepBJcdHSRFBCVA=";
+        const BY_ANOTHER: &str =
+            "MIIBPDCB56ADAgECAgECMA0GCSqGSIb3DQEBBQUAMBQxEjAQBgNVBAMMCXJvb3QudGVz\
+             dDAgFw0yNjEyMjkxMTU4NDNaGA8yMDUxMDgyMDExNTg0M1owFDESMBAGA1UEAwwJcm9v\
+             dC50ZXN0MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBANJXHnO3uuLMPhJyvOy3yif20e9Q\
+             sh4NG74TjK5T6g1tn3zfJYhXhhD2kqR2VWjcRTPiS1SepXVC5CA5HbSCK+ECAwEAAaMi\
+             MCAwDQYDVR0OBAYEBAECAwQwDwYDVR0jBAgwBoAEAQIDBDANBgkqhkiG9w0BAQUFAANB\
+             ABMLR+BSa1HcBxDALb/yA6UEBCOpJcZOHdsJhuZpUFbUJDnjIb4Q5j0CltmMxy5nwwbY\
+             Ilikcde2RldJ2qzu60g=";
+        let said = |text: &str| {
+            let der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, text).unwrap();
+            let mut found = Found::new();
+            let occurrence = Occurrence::at("c.der");
+            certificate(&der, "X.509 (DER)", "der", 0, 8, &occurrence, &mut found).unwrap();
+            let is_one = |a: &&Asset| matches!(a.kind, AssetKind::Certificate(_));
+            let cert = found.assets.iter().find(is_one).unwrap();
+            let AssetKind::Certificate(c) = &cert.kind else {
+                unreachable!()
+            };
+            let signature = Some(&found)
+                .and_then(|f| {
+                    f.assets
+                        .iter()
+                        .find(|a| Some(&a.bom_ref) == c.signature_algorithm.as_ref())
+                })
+                .unwrap();
+            assert_eq!(cert.properties[SELF_SIGNED_BY], BY_THE_SIGNATURE);
+            (
+                cert.properties["x509.selfSigned"].clone(),
+                signature.name.contains("512"),
+            )
+        };
+        assert_eq!(said(MD5), ("true".to_string(), true));
+        assert_eq!(said(SHA1), ("true".to_string(), true));
+        assert_eq!(said(BY_ANOTHER), ("false".to_string(), false));
+        // The same key under an older name (2.5.8.1.1, X.509), which is not
+        // read: nothing is said of who has signed.
+        let mut der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, SHA1).unwrap();
+        let rsa = [
+            0x30, 0x0d, 6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1,
+        ];
+        let at = der.windows(rsa.len()).position(|part| part == rsa).unwrap();
+        der.splice(at..at + rsa.len(), [0x30, 0x08, 6, 4, 0x55, 8, 1, 1]);
+        for length in [3, 6, at - 1] {
+            der[length] -= 5;
+        }
+        let mut found = Found::new();
+        let occurrence = Occurrence::at("c.der");
+        certificate(&der, "X.509 (DER)", "der", 0, 8, &occurrence, &mut found).unwrap();
+        for asset in &found.assets {
+            assert!(!asset.properties.contains_key(SELF_SIGNED_BY), "{asset:?}");
+            assert!(!asset.properties.contains_key("x509.selfSigned"));
+        }
+    }
+
+    #[test]
+    fn only_the_whole_digest_and_nothing_else_is_the_block_of_a_signature() {
+        let md5 = [
+            &[0x30, 0x20, 0x30, 0x0c, 0x06, 0x08][..],
+            &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, 0x05],
+            &[0x05, 0x00, 0x04, 0x10],
+            &[7; 16],
+        ]
+        .concat();
+        assert!(is_digest_info(&md5, HashAlg::Md5));
+        // Some programs leave the NULL out.
+        let mut short = md5.clone();
+        short.drain(14..16);
+        short[1] = 0x1e;
+        short[3] = 0x0a;
+        assert!(is_digest_info(&short, HashAlg::Md5));
+        // Another hash than the certificate names, a digest of another length,
+        // bytes after it, a length written in a longer way, and a sequence
+        // that is filled with anything, as somebody without the key makes it.
+        assert!(!is_digest_info(&md5, HashAlg::Sha1));
+        assert!(!is_digest_info(md5.get(..33).unwrap(), HashAlg::Md5));
+        assert!(!is_digest_info(&[&md5[..], &[0]].concat(), HashAlg::Md5));
+        let mut long = md5.clone();
+        long.splice(1..2, [0x81, 0x20]);
+        assert!(!is_digest_info(&long, HashAlg::Md5));
+        let mut filled = md5.clone();
+        filled[1] = 0x40;
+        filled.extend([9; 32]);
+        assert!(!is_digest_info(&filled, HashAlg::Md5));
+        for end in 0..md5.len() {
+            assert!(!is_digest_info(&md5[..end], HashAlg::Md5), "{end}");
+        }
     }
 
     #[test]

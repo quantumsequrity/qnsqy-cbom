@@ -421,6 +421,11 @@ pub fn read(view: &mut FileView, _cx: &Ctx<'_>, out: &mut Found) -> Result<()> {
     if expected == Content::Binary && looks_like_text(head) {
         return Ok(());
     }
+    // The classes of older versions of Java, which a JDK keeps in its file
+    // `ct.sym` for the compiler, end in ".sig" and have the form of a class.
+    if view.ext().eq_ignore_ascii_case("sig") && head.starts_with(b"\xca\xfe\xba\xbe") {
+        return Ok(());
+    }
     // A presentation of Apple's Keynote ends in ".key" too. It is a ZIP
     // archive, which a key file is not.
     if view.ext().eq_ignore_ascii_case("key")
@@ -549,6 +554,11 @@ mod tests {
         .is_empty());
         assert!(scan("notes.gpg", b"remember to encrypt this\n").is_empty());
         assert!(scan("release.sig", b"signed by hand\n").is_empty());
+        // The signatures of the classes of older versions of Java, in the
+        // file `ct.sym` of every JDK: 17,000 files of the form of a class.
+        let class = b"\xca\xfe\xba\xbe\x00\x00\x00\x34\x00\x1f\x07\x00";
+        assert!(scan("lib/ct.sym!/89A/java.base/java/lang/String.sig", class).is_empty());
+        assert_eq!(scan("release.sig", BINARY).assets.len(), 1);
         // GnuPG's trust database.
         assert!(scan(
             "home/.gnupg/trustdb.gpg",

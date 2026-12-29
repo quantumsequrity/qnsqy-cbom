@@ -7,6 +7,7 @@
 //! changed and not committed cannot be seen from these files, and the reports
 //! say so.
 
+use crate::fsio::is_away;
 use std::path::Path;
 
 /// The largest of the small files that is read: `HEAD` and that of a branch.
@@ -73,13 +74,14 @@ fn file(top: &Path, parts: &[&str], largest: u64) -> Option<String> {
     let mut path = top.to_path_buf();
     for folder in folders {
         path.push(folder);
-        if !std::fs::symlink_metadata(&path).ok()?.is_dir() {
+        let facts = std::fs::symlink_metadata(&path).ok()?;
+        if !facts.is_dir() || is_away(&facts) {
             return None;
         }
     }
     path.push(name);
     let facts = std::fs::symlink_metadata(&path).ok()?;
-    if !facts.is_file() || facts.len() > largest {
+    if !facts.is_file() || facts.len() > largest || is_away(&facts) {
         return None;
     }
     let bytes = crate::fsio::read_document(&path, largest).ok()?;

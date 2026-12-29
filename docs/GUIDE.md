@@ -80,7 +80,7 @@ wrote server.html
 4 files examined; 1 certificate, 0 private and secret keys, 1 public key, 0 encrypted, 4 protocol settings, 14 findings
 ```
 
-What to look at first is the part "Broken or weak today" of the report. What the last lines of a report say matters as much: which files could not be read.
+A report begins with the libraries of cryptography that it found in programs, and says of each version whether it has post-quantum algorithms, for example `yes  OpenSSL 3.5.10` or `no   OpenSSL 3.0.13: from OpenSSL 3.5 on`. What to repair first is in the part "Broken or weak today". What the last lines of a report say matters as much: which files could not be read.
 
 On Linux, `sudo qnsqy-cbom scan --running` adds which libraries of cryptography the running programs have loaded.
 
@@ -146,7 +146,9 @@ server.cbom.json: valid CycloneDX 1.7 (checked offline against the vendored offi
 | Linux on 64-bit Intel or AMD | Run the file `linux-x86_64`. It needs no library of the system |
 | Linux on 32-bit Intel or AMD, from the Pentium 4 on | Run the file `linux-i686` |
 | Linux on 64-bit ARM | Run the file `linux-aarch64` |
-| Windows 7, an old Unix, a mainframe, a router | Take the files, a backup or an image of the disk to a Linux device and scan it there, as below |
+| macOS 11 or newer | Run the file `macos-aarch64` on Apple's processors, `macos-x86_64` on Intel |
+| Windows 10 or newer, Windows Server 2016 or newer | Run the file `windows-x86_64` |
+| Windows 7, an old Unix, a mainframe, a router | Take the files, a backup or an image of the disk to a newer device and scan it there, as below |
 
 The programs for Linux are built for kernel 3.2 and newer, and for kernel 4.1 and newer on ARM.
 

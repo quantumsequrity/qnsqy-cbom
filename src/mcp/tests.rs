@@ -780,7 +780,8 @@ fn what_is_no_plain_file_or_too_large_is_not_read_as_a_document() {
     let mut cases = vec![("large.json", "more than 64 MiB")];
     let pipe = folder.path().join("pipe.json");
     let made = std::process::Command::new("mkfifo").arg(&pipe).status();
-    if matches!(made, Ok(status) if status.success()) {
+    // A `mkfifo` for Windows makes something that only its own tools know.
+    if cfg!(unix) && matches!(made, Ok(status) if status.success()) {
         cases.push(("pipe.json", "a pipe"));
     }
     let client = Client::at(folder.path());

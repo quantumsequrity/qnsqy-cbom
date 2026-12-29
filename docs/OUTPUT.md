@@ -210,7 +210,9 @@ Words in capitals stand for something else: N and BITS for a number, SETTING for
 | `x509.serialNumber`, `x509.state` | The serial number and the state. In 1.7 they have fields of their own | `01` |
 | `x509.version` | The version of the certificate | `3` |
 | `x509.ca` | `true` when it may sign other certificates | `true` |
-| `x509.selfIssued`, `x509.selfSigned` | `true` when subject and issuer have the same name, and when the key identifiers agree too. The signature is not checked. The second one is left out when the certificate does not show it | `true` |
+| `x509.selfIssued` | Whether subject and issuer have the same name | `true` |
+| `x509.selfSigned` | Whether the certificate is signed with its own key. An RSA signature is tried with that key. For others the names and the key identifiers say it. Left out when neither shows it | `true` |
+| `x509.selfSignedBy` | How that is known, for a certificate whose subject and issuer have the same name: `signature` or `identifiers` | `signature` |
 | `x509.keyUsage` | What the key may be used for, from the certificate | `digitalSignature, keyEncipherment` |
 | `x509.notBeforeUnix`, `x509.notAfterUnix` | The two dates in seconds since 1970 | `1797967745` |
 | `x509.signatureAlgorithmOid` | The object identifier of the signature | `1.2.840.113549.1.1.11` |

@@ -205,6 +205,7 @@ pub fn markdown(inv: &Inventory) -> String {
     if c.offered > 0 {
         let _ = writeln!(out, "| {} | {} |", text::OFFERED, c.offered);
     }
+    super::ready::markdown(&mut out, inv);
 
     let mut by_category: BTreeMap<Category, Vec<&Finding>> = BTreeMap::new();
     for finding in &inv.findings {

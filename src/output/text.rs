@@ -198,6 +198,8 @@ pub fn report(inv: &Inventory) -> String {
         }
     }
 
+    super::ready::text(&mut out, inv);
+
     for category in Category::ALL {
         let list: Vec<&Finding> = inv
             .findings

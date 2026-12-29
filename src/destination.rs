@@ -8,6 +8,7 @@
 //!   (`/dev/stdout`).
 //! * A pipe or a character device (`/dev/null`) is written into, and stays
 //!   what it is. It is opened before the process gives up its rights.
+//! * `NUL` is where Windows throws away what it is given.
 //! * A symbolic link is followed, as `cp` and the shell do: the file that it
 //!   leads to is written, and the link stays. A link that leads nowhere is
 //!   refused, as `cp` does.
@@ -18,6 +19,11 @@ use crate::fsio;
 use std::fs::{File, Metadata};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Whether large and small letters are the same in the names of files. macOS
+/// can have a disk where they are not. There it costs a second name that
+/// differs in its letters only, and never a file.
+pub(crate) const LETTERS_ALIKE: bool = cfg!(any(windows, target_os = "macos"));
 
 /// One place for a result.
 #[derive(Debug)]
@@ -34,6 +40,8 @@ pub struct Destination {
 enum Place {
     StandardOutput,
     StandardError,
+    /// `NUL` of Windows
+    Nowhere,
     /// A pipe or a character device: open once [`Destination::open`] was
     /// called
     Into(Option<File>),
@@ -51,8 +59,17 @@ fn stream(name: &Path) -> Option<Place> {
             Some(Place::StandardOutput)
         }
         "/dev/stderr" | "/dev/fd/2" | "/proc/self/fd/2" if cfg!(unix) => Some(Place::StandardError),
-        _ => None,
+        _ => is_nul(name).then_some(Place::Nowhere),
     }
+}
+
+/// Whether a name stands for the device of Windows that throws everything
+/// away, as `/dev/null` does elsewhere. The system tells nothing about it as
+/// it does about a file.
+pub(crate) fn is_nul(name: &Path) -> bool {
+    let name = name.to_str().unwrap_or_default();
+    let name = name.strip_prefix(r"\\.\").unwrap_or(name);
+    cfg!(windows) && name.eq_ignore_ascii_case("nul")
 }
 
 /// What stands in the way of writing to something that is no normal file.
@@ -227,10 +244,16 @@ impl Destination {
         match &self.place {
             Place::StandardOutput => Ok(PathBuf::from("-")),
             Place::StandardError => Ok(PathBuf::from("-2")),
+            Place::Nowhere => Ok(PathBuf::from("NUL")),
             Place::Into(_) => self
                 .name
                 .canonicalize()
                 .map_err(|e| Error::io(&self.name, e)),
+            // Windows and macOS find a file under any letters, large or
+            // small. The name that it has tells that two names are one file.
+            Place::File(path, true) if LETTERS_ALIKE => {
+                path.canonicalize().map_err(|e| Error::io(path, e))
+            }
             Place::File(path, _) => {
                 let folder = crate::sandbox::folder_of(path);
                 let folder = folder.canonicalize().map_err(|e| Error::io(&folder, e))?;
@@ -315,6 +338,7 @@ impl Destination {
             }
             Place::Into(Some(file)) => write_into(file, bytes, &self.name, false),
             Place::Into(None) => Err(Error::Internal("the output was not opened".to_string())),
+            Place::Nowhere => Ok(()),
             Place::File(path, replace) => match self.ready.take() {
                 Some(file) => file.commit(),
                 None => fsio::write_file(path, bytes, *replace),

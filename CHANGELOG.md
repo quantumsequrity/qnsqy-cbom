@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.0 (2026-12-29)
+
+* **Programs for macOS and Windows.** They come through npm, Homebrew and Scoop, and as archives of the release. On these systems a result never takes the place of a file that you named as input, also when the two names differ only in upper and lower case letters. A file that only a cloud store such as OneDrive or iCloud Drive holds is not fetched: the report names it. On Windows `\` stands between folders in `--ignore`. Elsewhere, and in a `.cbomignore`, `/` stands there as before, and the program now says so when it sees a `\` in its place.
+* **On GitHub in one line.** `uses: quantumsequrity/qnsqy-cbom@v1` takes the release of its own version, checks the signature and the sum, scans, and shows the report on the page of the run. It works on the machines for Linux, macOS and Windows. `archive` and `sha256` still work.
+* **The report begins with what the migration can use.** For OpenSSL, Go and NSS in the scanned programs it says whether that version has post-quantum algorithms, and from which version on it has them. The other libraries that were found are named beside them.
+* **Fewer false alarms in container images.** The classes in the file `ct.sym` of a Java installation are not taken for signatures. A weak hash in the signature of a root certificate on itself is said for the record, since nobody relies on that signature. This holds where the RSA key in the certificate shows that the signature is its own: the new field `x509.selfSignedBy` then says `signature`. A public key for signatures that is out of use, such as an old key of a distributor, is not urgent any more.
+
 ## 1.0.0 (2026-12-29)
 
 The commands, their options, the exit codes and the fields of the outputs stay as they are within version 1: a later version adds to them and takes nothing away. A script or a pipeline that calls qnsqy-cbom today goes on working.

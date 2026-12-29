@@ -1,18 +1,22 @@
 # An action for GitHub that scans a repository and writes its CBOM. How to use
-# it: docs/PIPELINES.md. It downloads the one archive that you name, compares
-# it with the sum that you state, and runs nothing else.
+# it: docs/PIPELINES.md. It takes the release of its own version, checks our
+# signature on the list of sums and the sum of the archive, and runs nothing
+# else. The key is SIGNING-KEY.asc in this folder.
 name: qnsqy-cbom
-description: Lists the cryptography in a repository as a CBOM (CycloneDX), offline, with findings as SARIF
+description: Finds classical, weak and post-quantum cryptography in a repository, and writes a CBOM (CycloneDX) and SARIF
 branding:
   icon: list
   color: blue
 inputs:
+  version:
+    description: Another released version than the one of this action, for example 1.1.0
+    default: ''
   archive:
-    description: The address (https) of the archive for Linux of one fixed version, or its path
-    required: true
+    description: The address (https) of an archive of your choice, or its path. Needs sha256
+    default: ''
   sha256:
     description: The SHA-256 of that archive, from the signed list SHA256SUMS of the release
-    required: true
+    default: ''
   paths:
     description: What to scan, one path in each line
     default: .
@@ -34,6 +38,9 @@ inputs:
   strict:
     description: End with an error when the scan left something out (true or false)
     default: 'false'
+  summary:
+    description: Show the report on the page of the run (true or false)
+    default: 'true'
 outputs:
   cbom:
     description: The CBOM
@@ -48,6 +55,7 @@ runs:
       # Every input goes through a variable, so that none of it is taken for
       # a part of the script.
       env:
+        CBOM_VERSION: ${{ inputs.version }}
         CBOM_ARCHIVE: ${{ inputs.archive }}
         CBOM_SHA256: ${{ inputs.sha256 }}
         CBOM_PATHS: ${{ inputs.paths }}
@@ -57,4 +65,7 @@ runs:
         CBOM_FAIL_ON: ${{ inputs.fail-on }}
         CBOM_POLICY: ${{ inputs.policy }}
         CBOM_STRICT: ${{ inputs.strict == 'true' && '1' || '0' }}
-      run: '"$GITHUB_ACTION_PATH/scripts/pipeline.sh"'
+        SHOW: ${{ inputs.summary }}
+      run: |
+        if [ "$SHOW" = true ]; then export CBOM_SUMMARY="$GITHUB_STEP_SUMMARY"; fi
+        "$GITHUB_ACTION_PATH/scripts/pipeline.sh"

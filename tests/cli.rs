@@ -973,3 +973,219 @@ fn a_time_limit_changes_nothing_while_it_is_not_reached() {
         assert_eq!(code(&of(&["--max-seconds", wrong])), 2, "{wrong}");
     }
 }
+
+/// Whether the folder takes a name in other letters for the same file, as it
+/// is on Windows, and on most disks of a Mac.
+fn letters_do_not_matter(folder: &Path) -> bool {
+    let probe = folder.join("probe.txt");
+    fs::write(&probe, "x").unwrap();
+    let same = folder.join("PROBE.TXT").exists();
+    fs::remove_file(&probe).unwrap();
+    same
+}
+
+fn files_examined(report: &Path) -> String {
+    let report = json(report);
+    let all = report["metadata"]["properties"].as_array().unwrap().clone();
+    let one = all
+        .iter()
+        .find(|p| p["name"] == "qnsqy-cbom:scan.filesExamined");
+    one.unwrap()["value"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn an_output_typed_in_other_letters_does_not_replace_the_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let same = letters_do_not_matter(dir.path());
+    let settings = "server {\n    ssl_protocols TLSv1 TLSv1.2;\n}\n";
+    let input = dir.path().join("nginx.conf");
+    fs::write(&input, settings).unwrap();
+    let typed = dir.path().join("NGINX.CONF");
+    let (input, typed) = (input.to_str().unwrap(), typed.to_str().unwrap());
+    let words = ["scan", input, "-q", "-f", "jsonl", "-o", typed, "--force"];
+    let result = run(&words);
+    let says = text(&result.stderr);
+    assert_eq!(fs::read_to_string(input).unwrap(), settings, "{says}");
+    assert_eq!(code(&result), if same { 5 } else { 0 }, "{says}");
+    let refused = says.contains("an output would replace an input");
+    assert_eq!(refused, same, "{says}");
+}
+
+#[test]
+fn two_results_whose_names_differ_only_in_their_letters_are_two_files_or_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let out = dir.path().join("out");
+    fs::create_dir(&out).unwrap();
+    let same = letters_do_not_matter(&out);
+    let (one, two) = (out.join("report.json"), out.join("REPORT.JSON"));
+    let write = format!("jsonl={}", two.display());
+    let (root, one) = (root.to_str().unwrap(), one.to_str().unwrap());
+    let result = run(&["scan", root, "-q", "-o", one, "--write", &write, "--force"]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), if same { 5 } else { 0 }, "{says}");
+    let there = fs::read_dir(&out).unwrap().count();
+    assert_eq!(there, if same { 0 } else { 2 }, "{says}");
+}
+
+#[test]
+fn an_older_result_is_not_scanned_under_a_name_typed_in_other_letters() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let same = letters_do_not_matter(&root);
+    let (older, typed) = (root.join("report.json"), root.join("REPORT.JSON"));
+    let scan = |to: &Path| {
+        let words = [root.to_str().unwrap(), "-q", "-o", to.to_str().unwrap()];
+        let result = run(&[&["scan", "--force"][..], &words].concat());
+        assert_eq!(code(&result), 0, "{}", text(&result.stderr));
+        files_examined(to)
+    };
+    assert_eq!(scan(&older), "3");
+    assert_eq!(scan(&older), "3");
+    assert_eq!(scan(&typed), if same { "3" } else { "4" });
+}
+
+/// A path as Windows shows it: there it is the way to write it on the command
+/// line. Elsewhere, and in an ignore file, the pattern means what it has always
+/// meant, and the right way is said.
+#[test]
+fn a_path_with_backslashes_as_a_pattern_works_or_is_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let report = dir.path().join("report.json");
+    let (root, to) = (root.to_str().unwrap(), report.to_str().unwrap());
+    let words = "write etc/nginx.conf";
+    let result = run(&["scan", root, "-o", to, "--ignore", r"etc\nginx.conf"]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 0, "{says}");
+    assert_eq!(says.contains(words), !cfg!(windows), "{says}");
+    let left = if cfg!(windows) { "2" } else { "3" };
+    assert_eq!(files_examined(&report), left);
+    // In the file it is the same on every system.
+    std::fs::write(Path::new(root).join(".cbomignore"), "etc\\nginx.conf\n").unwrap();
+    let result = run(&["scan", root, "-o", to, "--force"]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 0, "{says}");
+    assert!(says.contains(words), "{says}");
+    let result = run(&["scan", root, "-o", to, "--force", "--quiet"]);
+    assert_eq!(text(&result.stderr), "");
+}
+
+/// `NUL` is where Windows throws a result away, as `/dev/null` is elsewhere.
+#[cfg(windows)]
+#[test]
+fn a_result_can_be_thrown_away_on_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let root = root.to_str().unwrap();
+    for words in [
+        &["-o", "NUL"][..],
+        &["-o", "nul", "--force"],
+        &["-o", r"\\.\NUL"],
+        &["--write", "jsonl=NUL"],
+    ] {
+        let result = run(&[&["scan", root, "-q"][..], words].concat());
+        assert_eq!(code(&result), 0, "{words:?}: {}", text(&result.stderr));
+    }
+    // It is no file and no folder to scan.
+    let result = run(&["scan", "NUL"]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 5, "{says}");
+    assert!(
+        says.contains("NUL is neither a file nor a folder"),
+        "{says}"
+    );
+}
+
+/// A file that a cloud store keeps, and not this computer, would be fetched by
+/// reading it. `attrib +O` gives a file the mark that says so.
+#[cfg(windows)]
+#[test]
+fn a_file_that_only_a_cloud_store_holds_is_not_read_and_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let away = root.join("etc").join("nginx.conf");
+    let marked = Command::new("attrib").arg("+O").arg(&away).status();
+    assert!(marked.unwrap().success());
+    let report = dir.path().join("report.txt");
+    let (root, to) = (root.to_str().unwrap(), report.to_str().unwrap());
+    let result = run(&["scan", root, "-q", "-f", "text", "-o", to]);
+    assert_eq!(code(&result), 0, "{}", text(&result.stderr));
+    let report = fs::read_to_string(&report).unwrap();
+    assert!(report.contains("etc/nginx.conf"), "{report}");
+    assert!(report.contains("not on this computer"), "{report}");
+    assert!(!report.contains("TLS 1.0"), "{report}");
+    // Named itself, it is an error.
+    let result = run(&["scan", away.to_str().unwrap()]);
+    let says = format!("{}{}", text(&result.stderr), text(&result.stdout));
+    assert!(says.contains("not on this computer"), "{says}");
+}
+
+/// The files of git at the top of a folder, and a document that is named, are
+/// not fetched either.
+#[cfg(windows)]
+#[test]
+fn what_git_says_and_a_named_document_are_not_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    let config = root.join(".git").join("config");
+    fs::write(
+        &config,
+        "[remote \"origin\"]\n\turl = https://git.example/filler.git\n",
+    )
+    .unwrap();
+    let list = dir.path().join("list.json");
+    let (tree, to) = (root.to_str().unwrap(), list.to_str().unwrap());
+    let scan = || {
+        let result = run(&["scan", tree, "-q", "--force", "-o", to]);
+        assert_eq!(code(&result), 0, "{}", text(&result.stderr));
+        fs::read_to_string(&list).unwrap()
+    };
+    assert!(scan().contains("git.example/filler"));
+    let mark = |path: &Path| {
+        let marked = Command::new("attrib").arg("+O").arg(path).status();
+        assert!(marked.unwrap().success());
+    };
+    mark(&config);
+    assert!(!scan().contains("git.example/filler"));
+    mark(&list);
+    let result = run(&["validate", to]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 5, "{says}");
+    assert!(says.contains("not on this computer"), "{says}");
+}
+
+/// The list of a folder can be elsewhere too: to list it would fetch it.
+#[cfg(windows)]
+#[test]
+fn a_folder_that_only_a_cloud_store_holds_is_not_listed_and_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let away = root.join("etc");
+    let marked = Command::new("attrib")
+        .args(["+O", "/D"])
+        .arg(&away)
+        .status();
+    assert!(marked.unwrap().success());
+    let report = dir.path().join("report.json");
+    let (root, to) = (root.to_str().unwrap(), report.to_str().unwrap());
+    let result = run(&["scan", root, "-q", "--strict", "-o", to]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 3, "{says}");
+    let report = fs::read_to_string(&report).unwrap();
+    assert!(report.contains("not on this computer"), "{report}");
+    assert!(!report.contains("etc/nginx.conf"), "{report}");
+    let result = run(&["scan", away.to_str().unwrap()]);
+    let says = text(&result.stderr);
+    assert_eq!(code(&result), 5, "{says}");
+    assert!(says.contains("not on this computer"), "{says}");
+}

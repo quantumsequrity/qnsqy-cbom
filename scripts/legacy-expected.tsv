@@ -11,6 +11,8 @@
 # Suites without authentication are for the record there: only software from
 # before 2016 offers them for such a list. In A31 the same holds for export
 # suites, and "+eNULL" adds no suite, so nothing there is without encryption.
+# In A09, A22, A23, A26, A27, A61 and A62 the certificate signs itself. The hash
+# in that signature is for the record: nobody relies on it.
 A01	found	protection/unencrypted-private-key[high] quantum/public-key[medium] weak/key-size[critical]	RSA 512 private key, old PEM
 A02	found	protection/unencrypted-private-key[high] quantum/signature[medium] weak/dsa[medium] weak/key-size[high]	DSA 1024 private key, old PEM
 A03	found	quantum/harvest-now-decrypt-later[high] weak/key-size[high]	DH parameters 1024
@@ -19,7 +21,7 @@ A05	found	quantum/public-key[medium] weak/broken-hash[medium] weak/des[critical]
 A06	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-derivation[high] weak/triple-des[high]	PEM key locked with 3DES
 A07	found	weak/broken-hash[medium] weak/des[critical] weak/key-derivation[medium]	PKCS 8 key locked with MD5 and DES
 A08	found	weak/rc2[high] weak/triple-des[high]	PKCS 12 with RC2-40 and SHA-1
-A09	found	quantum/public-key[medium] weak/key-derivation[high] weak/key-size[high] weak/sha1-signature[high]	Java keystore, JKS
+A09	found	quantum/public-key[medium] weak/key-derivation[high] weak/key-size[high] weak/sha1-signature[info]	Java keystore, JKS
 A10	found	quantum/signature[medium] weak/broken-hash[medium] weak/dsa[medium] weak/key-derivation[medium] weak/key-size[high] weak/triple-des[high]	Java keystore, JCEKS
 A11	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-derivation[high] weak/key-size[high] weak/triple-des[high]	SSH version 1 private key
 A12	found	quantum/public-key[medium] weak/key-size[high]	SSH version 1 public key line
@@ -32,12 +34,12 @@ A18	found	weak/triple-des[high]	OpenPGP message with 3DES
 A19	found	weak/legacy-cipher[medium] weak/no-integrity[medium]	OpenPGP message with CAST5, no integrity check
 A20	found	protection/unencrypted-private-key[high] quantum/public-key[medium] weak/key-size[high]	Microsoft PVK file and key blob
 A21	found	quantum/public-key[medium] quantum/signature[medium] weak/broken-hash[critical] weak/key-size[high]	Netscape SPKAC
-A22	found	protection/low-iteration-count[medium] quantum/public-key[medium] weak/key-size[high] weak/sha1-signature[high]	NSS database (cert9.db, key4.db)
-A23	found	quantum/public-key[medium] weak/broken-hash[critical] weak/key-size[high]	NSS database of an old Firefox (cert8.db)
+A22	found	protection/low-iteration-count[medium] quantum/public-key[medium] weak/key-size[high] weak/sha1-signature[info]	NSS database (cert9.db, key4.db)
+A23	found	quantum/public-key[medium] weak/broken-hash[info] weak/key-size[high]	NSS database of an old Firefox (cert8.db)
 A24	found	protection/password-beside-keys[high]	IBM GSKit key database (.kdb)
 A25	part	?	Bouncy Castle keystore (.bks)
-A26	found	quantum/public-key[medium] quantum/signature[medium] weak/broken-hash[critical] weak/dsa[medium] weak/key-size[high] weak/sha1-signature[high]	certificates signed with MD5 and SHA-1
-A27	found	quantum/public-key[medium] weak/broken-hash[critical] weak/key-size[high]	certificate signed with MD2
+A26	found	quantum/public-key[medium] quantum/signature[medium] weak/broken-hash[info] weak/dsa[medium] weak/key-size[high] weak/sha1-signature[info]	certificates signed with MD5 and SHA-1
+A27	found	quantum/public-key[medium] weak/broken-hash[info] weak/key-size[high]	certificate signed with MD2
 A28	found	quantum/harvest-now-decrypt-later[high] weak/rc2[high]	S-MIME message with RC2-40
 A29	found	quantum/harvest-now-decrypt-later[high] weak/des[critical]	S-MIME message with single DES
 A30	part	?	output of openssl enc, DES
@@ -71,8 +73,8 @@ A57	found	weak/broken-hash[high] weak/des[critical] weak/rc4[high]	pptpd with MP
 A58	found	weak/des[critical] weak/legacy-cipher[medium]	EncFS and crypttab, old
 A59	found	quantum/public-key[medium] weak/broken-hash[high] weak/key-size[critical]	openssl.cnf with old defaults
 A60	found	quantum/harvest-now-decrypt-later[high] weak/no-authentication[info] weak/protocol-version[high] weak/triple-des[high]	PostgreSQL and MySQL, old
-A61	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-size[high] weak/rc4[high] weak/sha1-signature[high] weak/triple-des[high]	text in EBCDIC, certificate and settings
-A62	found	quantum/public-key[medium] weak/key-size[high] weak/sha1-signature[high]	text in UTF-16, certificate
+A61	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-size[high] weak/rc4[high] weak/sha1-signature[info] weak/triple-des[high]	text in EBCDIC, certificate and settings
+A62	found	quantum/public-key[medium] weak/key-size[high] weak/sha1-signature[info]	text in UTF-16, certificate
 A63	found	weak/broken-hash[medium] weak/rc4[high] weak/triple-des[high]	text in Latin-1, settings
 A64	found	weak/broken-hash[medium] weak/rc4[high] weak/triple-des[high]	text with the line ends of an old Mac
 A65	found	weak/legacy-cipher[high]	ZIP with the old ZIP encryption

@@ -15,13 +15,13 @@
 
 </div>
 
-Try it on the folder that you are in. With Node.js on Linux it takes one line, and nothing has to be set up:
+Try it on the folder that you are in. With Node.js it takes one line, on Linux, macOS and Windows:
 
 ```sh
 npx qnsqy-cbom scan .
 ```
 
-On macOS and Windows the same scan runs [with Docker or Podman](#install). The scan works fully offline and sends nothing.
+The scan works fully offline and sends nothing. There are [packages for each system](#install) too, and [one line for GitHub](docs/PIPELINES.md#github).
 
 ![A first scan: one command lists the certificates, keys and algorithms of a small server, a second one writes the report as a web page, with the file, the reason and what to use instead for each finding](docs/images/first-scan.gif)
 
@@ -106,14 +106,26 @@ sudo zypper install qnsqy-cbom
 
 apt, dnf and zypper check every package with our package key. When dnf or zypper shows the key and asks whether to trust it, compare its fingerprint with this one: `127B9C498A4409CB7E768F2B3E4EC494939D0A89`.
 
-**npm,** with Node.js 18 or newer, or **Homebrew** on Linux:
+**macOS,** and Linux too, with Homebrew:
 
 ```sh
-npm install --global qnsqy-cbom               # or run it once: npx qnsqy-cbom scan .
 brew install quantumsequrity/tap/qnsqy-cbom
 ```
 
-**Docker or Podman.** Nothing is installed, and this is also the way on macOS and Windows. The image runs on 64-bit and 32-bit Intel and AMD, and on 64-bit ARM:
+**Windows,** with Scoop:
+
+```powershell
+scoop bucket add quantumsequrity https://github.com/quantumsequrity/scoop-bucket
+scoop install qnsqy-cbom
+```
+
+**npm,** with Node.js 18 or newer, on Linux, macOS and Windows:
+
+```sh
+npm install --global qnsqy-cbom   # or run it once: npx qnsqy-cbom scan .
+```
+
+**Docker or Podman.** Nothing is installed. The image runs on 64-bit and 32-bit Intel and AMD, and on 64-bit ARM:
 
 ```sh
 docker run --rm --network none --read-only -v /srv/app:/scan:ro ghcr.io/quantumsequrity/qnsqy-cbom scan /scan
@@ -128,6 +140,9 @@ For a device without a network, or to check everything by hand. Each release hol
 | `qnsqy-cbom-VERSION-linux-x86_64.tar.gz` | Linux on 64-bit Intel or AMD, any distribution |
 | `qnsqy-cbom-VERSION-linux-i686.tar.gz` | Linux on 32-bit Intel or AMD, Pentium 4 or newer |
 | `qnsqy-cbom-VERSION-linux-aarch64.tar.gz` | Linux on 64-bit ARM |
+| `qnsqy-cbom-VERSION-macos-aarch64.tar.gz` | macOS 11 or newer on Apple's processors |
+| `qnsqy-cbom-VERSION-macos-x86_64.tar.gz` | macOS 11 or newer on Intel |
+| `qnsqy-cbom-VERSION-windows-x86_64.zip` | Windows 10 or newer, Windows Server 2016 or newer |
 | `qnsqy-cbom_VERSION_amd64.deb`, `_i386.deb`, `_arm64.deb` | Debian, Ubuntu and their relatives |
 | `qnsqy-cbom-VERSION-1.x86_64.rpm`, `.i686.rpm`, `.aarch64.rpm` | Fedora, Red Hat Enterprise Linux, SUSE and their relatives |
 
@@ -142,6 +157,8 @@ cd qnsqy-cbom-*-linux-x86_64
 
 Go on only when the first command says `OK`: the download is whole. That it comes from us is shown by the signature: `gpg --verify SHA256SUMS.asc SHA256SUMS`. The key is [`SIGNING-KEY.asc`](SIGNING-KEY.asc). Read it in once with `gpg --import SIGNING-KEY.asc`, and compare the fingerprint that `gpg --verify` shows with this one: `9518A984D8979C93434978AD596F6BE594A56AF6`.
 
+On macOS the command for the sum is `shasum -a 256 -c`. The two programs for macOS are built on GitHub's machines, because they need the tools of Apple. GitHub states from which commit they come: `gh attestation verify qnsqy-cbom --repo quantumsequrity/qnsqy-cbom`.
+
 **With a package,** the command is `qnsqy-cbom` in every folder:
 
 ```sh
@@ -149,7 +166,7 @@ sudo apt install ./qnsqy-cbom_VERSION_amd64.deb      # Debian, Ubuntu
 sudo dnf install ./qnsqy-cbom-VERSION-1.x86_64.rpm   # Fedora, Red Hat Enterprise Linux
 ```
 
-**An image of your own,** in the folder of the unpacked archive, which holds a [`Containerfile`](packaging/Containerfile):
+**An image of your own,** in the folder of the unpacked archive for Linux, which holds a [`Containerfile`](packaging/Containerfile):
 
 ```sh
 podman build -t qnsqy-cbom .
@@ -168,7 +185,7 @@ qnsqy-cbom scan server
 
 <!-- shows: qnsqy-cbom .. Files examined | Broken or weak .. Do: | Exposed to harvest .. Do: -->
 ```text
-qnsqy-cbom 1.0.0
+qnsqy-cbom 1.1.0
 Scanned: server
 Files examined: 4; with cryptographic assets: 4
 [...]
@@ -233,6 +250,12 @@ qnsqy-cbom merge --join app.cbom.json server.cbom.json --output all.cbom.json
 
 ```sh
 qnsqy-cbom scan /srv/app --baseline app.cbom.json --fail-on high
+```
+
+On GitHub one line in a workflow does it, after the step that checks out your code. The report then stands on the page of the run, and nothing has to be installed. [docs/PIPELINES.md](docs/PIPELINES.md) shows a whole workflow, and GitLab and Jenkins:
+
+```yaml
+- uses: quantumsequrity/qnsqy-cbom@v1
 ```
 
 **7. Connect an AI agent.** The agent starts this command itself and reads only the folder that you allow. [docs/AI-AGENTS.md](docs/AI-AGENTS.md) shows how:
@@ -301,7 +324,7 @@ CycloneDX, SPDX and SARIF are checked against their official schemas before they
 ## Good to know
 
 * **It works offline.** The program has no network code and sends nothing. Your other applications stay online while it runs. It changes nothing that it reads, and writes only the result files that you name.
-* **It runs on Linux,** on 64-bit and 32-bit Intel or AMD and on 64-bit ARM.
+* **It runs on Linux, macOS and Windows:** on Linux with 64-bit and 32-bit Intel or AMD and 64-bit ARM, on macOS 11 and newer with Apple's processors and Intel, and on Windows 10 and newer.
 * **Older systems,** such as Windows 7 or an old Unix, are scanned from outside: copy the files, a backup or an image of the disk to a newer device and scan it there. An image is read as it is, nothing has to be mounted: `qnsqy-cbom scan disk.img`. [docs/GUIDE.md](docs/GUIDE.md#an-old-system) shows how to take one.
 * **Please upgrade old systems.** Systems that old usually get no security fixes any more.
 * **Treat a report as confidential.** It shows where a system is weak. Look at it before you pass it on.

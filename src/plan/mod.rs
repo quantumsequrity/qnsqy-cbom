@@ -968,12 +968,14 @@ fn name_of(assets: &[&Asset]) -> String {
 /// The libraries of the CBOM whose standing is known, by whether their
 /// version has post-quantum algorithms.
 #[derive(Default)]
-struct Libraries {
-    /// Name and version of those that have them
-    have: BTreeSet<String>,
+pub(crate) struct Libraries {
+    /// Name and version of those that have them, with what they have
+    pub(crate) have: BTreeMap<String, &'static str>,
     /// Name and version of those that lack them, with the first version that
     /// does not
-    lack: BTreeMap<String, String>,
+    pub(crate) lack: BTreeMap<String, String>,
+    /// The names of the others, of which nothing is known in any version
+    pub(crate) others: BTreeSet<String>,
 }
 
 /// A removed program cannot run in the final image. Material in a lower
@@ -987,10 +989,11 @@ pub(crate) fn inactive(asset: &Asset) -> bool {
         && asset.occurrences.iter().all(|o| o.taken_away().is_some())
 }
 
-fn libraries(inv: &Inventory) -> Libraries {
+pub(crate) fn libraries(inv: &Inventory) -> Libraries {
     let mut out = Libraries::default();
     // What a project asks for says nothing about the program with a setting.
     let there = |asset: &&Asset| !inactive(asset) && !packages::is_from_package(asset);
+    let mut known: BTreeSet<&str> = BTreeSet::new();
     for asset in inv.assets().filter(there) {
         let AssetKind::Library(library) = &asset.kind else {
             continue;
@@ -1001,17 +1004,22 @@ fn libraries(inv: &Inventory) -> Libraries {
             |version| format!("{} {version}", library.library),
         );
         match standing_of(asset) {
-            Standing::Has(_) => {
-                out.have.insert(name);
+            Standing::Has(support) => {
+                out.have.insert(name, support.what);
             }
             Standing::Lacks(support) => {
                 let (major, minor) = support.since;
                 out.lack
                     .insert(name, format!("{} {major}.{minor}", support.library));
             }
-            Standing::VersionNotKnown(_) | Standing::NotKnown => {}
+            Standing::VersionNotKnown(_) | Standing::NotKnown => {
+                out.others.insert(library.library.clone());
+                continue;
+            }
         }
+        known.insert(&library.library);
     }
+    out.others.retain(|name| !known.contains(name.as_str()));
     out
 }
 

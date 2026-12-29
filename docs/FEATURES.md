@@ -22,12 +22,13 @@ qnsqy-cbom finds the cryptography in your files and tells you what is classical,
 
 * **One scan for everything.** Keys, certificates, settings, program code, compiled programs, archives, container images, disk images and network recordings go through one program and come out as one list.
 * **Classical and post-quantum side by side.** Each algorithm is marked: broken by a quantum computer, weakened by it, or post-quantum. It knows the post-quantum algorithms that NIST has standardized: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), and LMS and XMSS (SP 800-208). It also recognizes them in hybrids such as X25519MLKEM768.
+* **What the migration can use already.** The report begins with the libraries that the scanned programs hold or use. Of each version of OpenSSL, Go and NSS it says whether it has post-quantum algorithms, and it names the others. The plan also knows from which version on GnuTLS, Bouncy Castle, Botan, Libgcrypt, libsodium and others have them.
 * **An answer, and not only a list.** Each finding says why it matters, which standard says so, and what to use instead.
 * **A plan.** `plan` sorts the work into stages, names the things that have to be changed together, and says what a step needs.
 * **Two questions about data that has to stay secret.** With `--data-years` and `--migration-years` the plan works out until when the migration has to be finished.
 * **Old systems.** It reads formats from SSH version 1 and the Windows registry to COBOL and the encodings of mainframes, from a backup or an image of the disk.
 * **Offline.** The program has no network code. It works on a device that has no connection at all, and the other applications of the device stay online.
-* **One file.** The program needs no library, no database, no account and no server.
+* **One file, on Linux, macOS and Windows.** The program needs no library of its own, no database, no account and no server.
 * **Made to be repeated.** The same files, the same version, the same options and the same `--timestamp` give the same bytes. So two scans can be compared.
 
 ## What it reads
@@ -189,6 +190,7 @@ A policy is a list of algorithms that are allowed. Two are built in:
 A report ends with what was left out: files that you may not read, archives that need a password, limits that were reached. With `--strict` the scan then ends with exit code 3, so that a script notices it. These count:
 
 * a file that could not be read, or only in part
+* a file whose content only a cloud store such as OneDrive or iCloud Drive holds: it is not fetched
 * a file that is known only by its name or its first bytes, and a damaged key or certificate
 * a limit that was reached, such as `--max-seconds`
 * a path that you left out with `--ignore`
@@ -204,6 +206,6 @@ What an option such as `--no-code` leaves out stands in the report and does not 
 * It changes nothing that it reads, and it writes only the result files that you name.
 * A scan does not follow the symbolic links that it meets in a folder, and it reads within fixed limits.
 * It is built so that private keys, passwords and tokens stay out of its results: a result names the kind, the place and the algorithm. Look at a report before you pass it on, as with every document about your security.
-* Result files are created for the owner only. A file that exists is replaced only with `--force`.
+* On Linux and macOS result files are created for the owner only. On Windows they get the rights of the folder that they are in. A file that exists is replaced only with `--force`.
 * On Linux the kernel restricts the process before the first file is scanned (Landlock): it can then write only in the folders of its results, run no other program and open no TCP connection. `qnsqy-cbom doctor` shows what your system offers, and `--sandbox require` makes it a condition.
 * The program is written in Rust without `unsafe` code.

@@ -216,6 +216,18 @@ pub fn run(args: &ScanArgs) -> Result<u8> {
         );
     }
     let mut inventory = without_panic_messages(|| scan_with(running, &args.paths, &options))?;
+    if !args.quiet {
+        for pattern in &inventory.scan.ignore_patterns {
+            if let Some(better) = crate::glob::with_slashes(pattern) {
+                eprintln!(
+                    "note: in the pattern {} the \\ does not stand between folders, it takes the next \
+                     character as it is: write {}",
+                    crate::error::terminal(pattern),
+                    crate::error::terminal(&better)
+                );
+            }
+        }
+    }
     inventory.scan.about = about;
     if !policies.is_empty() {
         policy::apply(&mut inventory, &policies);

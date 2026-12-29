@@ -2,9 +2,18 @@
 
 A pipeline can write the CBOM of every version of your software, show the findings where you look at other findings, and stop when something weak is added.
 
-One script does the work everywhere: [`scripts/pipeline.sh`](../scripts/pipeline.sh). It takes one fixed version of the program, compares it with the sum that you state before anything of it runs, and scans. The scan itself opens no network connection.
+On GitHub it takes one line, after the step that checks out your code:
 
-The examples hold the values of version 1.0.0 and work as they stand: copy, and go. For another version you need two values from [its release](https://github.com/quantumsequrity/qnsqy-cbom/releases): the address of the archive `qnsqy-cbom-VERSION-linux-x86_64.tar.gz`, and its line in `SHA256SUMS`. Check the signature of that list once, by hand, and write both values into your pipeline. A new version is then a change that somebody has looked at. The archive can also lie in a store of your own: every example works with that address, and with a path.
+```yaml
+- uses: quantumsequrity/qnsqy-cbom@v1
+```
+
+The report stands on the page of the run, and the CBOM (`cbom.cdx.json`) and the findings as SARIF (`cbom.sarif`) lie in the folder of your code for the next step. [Below](#github) is a whole workflow.
+
+One script does the work everywhere: [`scripts/pipeline.sh`](../scripts/pipeline.sh). It takes one fixed version of the program, checks it before anything of it runs, and scans. The scan itself opens no network connection. It checks in one of two ways:
+
+* **By the signature of the release.** The action does this by itself, and so does the script in a copy of this repository: the list of sums of the release has to be signed by our key ([`SIGNING-KEY.asc`](../SIGNING-KEY.asc) beside it), and the archive for your system has to be on that list. It needs `gpg`, which the machines of GitHub have.
+* **By a sum that you state,** as in the examples for GitLab, Jenkins and a plain shell. They hold the values of version 1.0.0 and work as they stand: copy, and go. For another version you need two values from [its release](https://github.com/quantumsequrity/qnsqy-cbom/releases): the address of the archive `qnsqy-cbom-VERSION-linux-x86_64.tar.gz`, and its line in `SHA256SUMS`. Check the signature of that list once, by hand, and write both values into your pipeline. A new version is then a change that somebody has looked at. The archive can also lie in a store of your own: every example works with that address, and with a path.
 
 ## Start with the state of today
 
@@ -28,7 +37,7 @@ With `--baseline cbom.baseline.json --fail-on high` the scan ends with 1 only fo
 
 ## GitHub
 
-Save this as `.github/workflows/cryptography.yml`. The action is named by the full commit of version 1.0.0, so that nobody can put other code in its place.
+Save this as `.github/workflows/cryptography.yml`. It works on the machines for Linux, macOS and Windows.
 
 ```yaml
 name: cryptography
@@ -46,10 +55,8 @@ jobs:
         with:
           persist-credentials: false
       - id: cbom
-        uses: quantumsequrity/qnsqy-cbom@7d85e805cb3682617b8ca659eef228acf6f5c475 # v1.0.0
+        uses: quantumsequrity/qnsqy-cbom@v1
         with:
-          archive: https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.0.0/qnsqy-cbom-1.0.0-linux-x86_64.tar.gz
-          sha256: 9ef9a06ac8174795a8bfaea3457b003979c8e4ad8d5cd0ef0e019124f9df9c77
           baseline: cbom.baseline.json
           fail-on: high
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -64,7 +71,13 @@ jobs:
           path: ${{ steps.cbom.outputs.cbom }}
 ```
 
-The page "Code scanning" exists for public repositories, and for private ones with GitHub Code Security. Without it, leave out the step with SARIF and the line `security-events`. All inputs of the action stand in [`action.yml`](../action.yml).
+* **`@v1`** is the newest version 1.x. To let nobody put other code in its place, write the full commit of a version instead. It stands on the page of [each release](https://github.com/quantumsequrity/qnsqy-cbom/releases), and the action then takes the program of exactly that version.
+* **The first run** has no `cbom.baseline.json` yet: make it as shown above, or leave the line out.
+* **The report on the page of the run** can be seen by everybody who can see the run. `summary: false` leaves it out.
+* **The page "Code scanning"** exists for public repositories, and for private ones with GitHub Code Security. Without it, leave out the step with SARIF and the line `security-events`.
+* **An archive of your own choice:** `archive` and `sha256` name it, for a machine that reaches only a store of yours.
+
+All inputs of the action stand in [`action.yml`](../action.yml).
 
 ## GitLab
 

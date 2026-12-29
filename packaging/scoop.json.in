@@ -10,5 +10,17 @@
       "extract_dir": "qnsqy-cbom-%VERSION%-windows-x86_64"
     }
   },
-  "bin": "qnsqy-cbom.exe"
+  "bin": "qnsqy-cbom.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "%HOMEPAGE%/releases/download/v$version/qnsqy-cbom-$version-windows-x86_64.zip",
+        "extract_dir": "qnsqy-cbom-$version-windows-x86_64"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS"
+    }
+  }
 }

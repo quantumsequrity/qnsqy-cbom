@@ -36,7 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-latest]
+        # The Macs with Intel: those with Apple's processors have long queues.
+        # macos.yml runs the program for Apple's processors on such a machine.
+        system: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
     steps:
