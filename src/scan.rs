@@ -206,6 +206,17 @@ impl Gathered<'_> {
         recorded
     }
 
+    /// Keep what names the operating system, where there is room for it.
+    fn system(&mut self, found: Option<Asset>) {
+        let Some(found) = found else { return };
+        if self.assets.len() + self.relations.len() < self.room.most_held() {
+            self.assets.push(found);
+        } else {
+            self.room.full.store(true, Ordering::Relaxed);
+            self.facts.limits_hit.insert(hit::ENTRIES.to_string());
+        }
+    }
+
     /// Record that a file was read only in part, once.
     fn partly_read(&mut self, location: &str, recorded: &mut Recorded) {
         if !recorded.partly_read {
@@ -384,7 +395,7 @@ impl Inside<'_, '_, '_> {
                         system
                     }
                 });
-                gathered.assets.extend(found);
+                gathered.system(found);
             }
         }
         gathered.facts.files_examined = gathered.facts.files_examined.saturating_add(1);
@@ -829,7 +840,7 @@ pub fn scan_with(
                 if system::is_place(&entry.rel) {
                     if let Ok(Some(content)) = view.full(cx.limits.max_file_bytes) {
                         let found = system::read(&entry.rel, content, &location);
-                        gathered.assets.extend(found);
+                        gathered.system(found);
                     }
                 }
                 let mut recorded = gathered.read(&mut view, &cx);
@@ -1880,5 +1891,25 @@ mod tests {
         assert_eq!(inv.len(), 2);
         assert!(inv.scan.limits_hit.contains(hit::ENTRIES));
         assert!(inv.scan.files_examined < 60);
+    }
+
+    /// What names the system of an image is held until the end of the archive
+    /// as well.
+    #[test]
+    fn a_system_that_is_named_over_and_over_does_not_fill_the_memory() {
+        let named: (&str, &[u8]) = ("etc/os-release", b"NAME=\"Arch Linux\"\nID=arch\n");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.tar");
+        std::fs::write(&path, crate::archive::testing::tar(&[named; 100])).unwrap();
+        let mut options = options();
+        let inv = scan(std::slice::from_ref(&path), &options).unwrap();
+        assert_eq!(
+            (inv.scan.systems.len(), inv.scan.is_incomplete()),
+            (1, false)
+        );
+        options.limits.max_entries = 2;
+        let inv = scan(&[path], &options).unwrap();
+        assert!(inv.scan.limits_hit.contains(hit::ENTRIES));
+        assert!(inv.scan.files_examined < 100);
     }
 }

@@ -368,12 +368,27 @@ fn label(name: &[u8]) -> String {
 fn append(out: &mut Zeroizing<Vec<u8>>, more: &[u8]) {
     let needed = out.len().saturating_add(more.len());
     if needed > out.capacity() {
-        let room = needed.max(out.capacity().saturating_mul(2));
-        let mut larger = Zeroizing::new(Vec::with_capacity(room));
-        larger.extend_from_slice(out);
-        *out = larger;
+        grow(out, needed.max(out.capacity().saturating_mul(2)));
     }
     out.extend_from_slice(more);
+}
+
+/// Move what a buffer holds into one with more room, and clear the old one.
+fn grow(out: &mut Zeroizing<Vec<u8>>, room: usize) {
+    let mut larger = Zeroizing::new(Vec::with_capacity(room));
+    larger.extend_from_slice(out);
+    *out = larger;
+}
+
+/// Before `more` bytes are added to a content that has `stated` bytes, as its
+/// archive says: make room for all of it when a `usual` size of it has come.
+/// Not before, because an archive can state any size.
+fn room_for_all(out: &mut Zeroizing<Vec<u8>>, more: usize, usual: u64, stated: u64) {
+    let needed = out.len().saturating_add(more);
+    let all = usize::try_from(stated).unwrap_or(usize::MAX);
+    if needed > out.capacity() && needed as u64 > usual && needed <= all {
+        grow(out, all);
+    }
 }
 
 /// How the unpacking of one stream ended.
@@ -408,7 +423,21 @@ impl Inflater {
         blocks: &BlockCount,
     ) -> Unpacked {
         self.0.start();
-        self.go(data, out, limit, blocks)
+        self.go(data, out, limit, None, blocks)
+    }
+
+    /// The same where the archive states how many bytes come out. In front of
+    /// that number stands the usual size (see [`room_for_all`]).
+    fn run_stated(
+        &mut self,
+        data: &[u8],
+        out: &mut Zeroizing<Vec<u8>>,
+        limit: u64,
+        stated: (u64, u64),
+        blocks: &BlockCount,
+    ) -> Unpacked {
+        self.0.start();
+        self.go(data, out, limit, Some(stated), blocks)
     }
 
     /// The same for a stream of zlib, whose sum has to be right.
@@ -420,7 +449,7 @@ impl Inflater {
         blocks: &BlockCount,
     ) -> Unpacked {
         self.0.start_zlib();
-        self.go(data, out, limit, blocks)
+        self.go(data, out, limit, None, blocks)
     }
 
     fn go(
@@ -428,6 +457,7 @@ impl Inflater {
         data: &[u8],
         out: &mut Zeroizing<Vec<u8>>,
         limit: u64,
+        stated: Option<(u64, u64)>,
         blocks: &BlockCount,
     ) -> Unpacked {
         let mut at = 0usize;
@@ -436,10 +466,11 @@ impl Inflater {
             let (used, stream) = self.0.step(data.get(at..).unwrap_or_default(), blocks);
             at += used;
             let room = limit.saturating_sub(out.len() as u64);
-            append(
-                out,
-                self.0.take(usize::try_from(room).unwrap_or(usize::MAX)),
-            );
+            let made = self.0.take(usize::try_from(room).unwrap_or(usize::MAX));
+            if let Some((usual, all)) = stated {
+                room_for_all(out, made.len(), usual, all);
+            }
+            append(out, made);
             if self.0.is_ready() {
                 return Unpacked::TooLarge;
             }
@@ -786,7 +817,8 @@ fn zip(
         // Also bound each inflated member. A single very dense source
         // file can exhaust memory in its reader before the next member.
         let allowed = allowed.min(packed.saturating_mul(100).max(4 << 20));
-        // A large one is held in both forms while it is unpacked.
+        // A large one is held in both forms while it is unpacked. It gets the
+        // room that it states, and no more.
         let large = unpacked > limits.archive_max_entry_bytes;
         let both = large && method != 0 && packed.saturating_add(unpacked) > budget.large;
         if packed > allowed || unpacked > allowed || both {
@@ -794,6 +826,7 @@ fn zip(
             complete = false;
             continue;
         }
+        let allowed = if large { unpacked } else { allowed };
         // The local header says where the data starts.
         let Some(local) = info.prefix.checked_add(local) else {
             complete = false;
@@ -833,11 +866,9 @@ fn zip(
             std::mem::swap(&mut content, &mut stored);
             Unpacked::Whole(content.len())
         } else {
-            if large {
-                let room = usize::try_from(unpacked).unwrap_or_default();
-                content = Zeroizing::new(Vec::with_capacity(room));
-            }
-            let outcome = inflater.run(&stored, &mut content, allowed, &budget.blocks);
+            let stated = (limits.archive_max_entry_bytes, unpacked);
+            let blocks = &budget.blocks;
+            let outcome = inflater.run_stated(&stored, &mut content, allowed, stated, blocks);
             drop(stored);
             let made = match outcome {
                 Unpacked::TooLarge => allowed,
@@ -1945,6 +1976,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The memory holds such a content once. A buffer that doubles would have
+    /// room for much that never comes.
+    #[test]
+    fn the_large_content_of_a_packed_file_takes_no_more_room_than_it_needs() {
+        let content = filler(30_000);
+        for (name, packed) in [
+            ("a.gz", make_gzip(None, &content)),
+            ("a.zst", testing::zstandard(&content)),
+            ("a.Z", super::old::tests::pack(&content, 16)),
+        ] {
+            let (seen, whole, _) = list_held(name, &packed, &narrow());
+            assert!(whole && seen[0].1 == content, "{name}");
+            let room = seen[0].1.capacity();
+            assert!(room <= 31_000, "{name}: {room} bytes");
+        }
+    }
+
+    /// The first entry of a ZIP archive says that it unpacks to `size` bytes.
+    fn stating(mut archive: Vec<u8>, size: u32) -> Vec<u8> {
+        for (mark, at) in [(b"PK\x03\x04", 22), (b"PK\x01\x02", 24)] {
+            let at = at + archive.windows(4).position(|four| four == mark).unwrap();
+            archive[at..at + 4].copy_from_slice(&size.to_le_bytes());
+        }
+        archive
+    }
+
+    /// The room for a large entry was looked at by the size that it states. One
+    /// that holds more does not get more.
+    #[test]
+    fn a_large_zip_entry_has_no_more_room_than_it_states() {
+        let content = filler(3_000);
+        for (size, all) in [(3_000, true), (2_999, false), (1_001, false)] {
+            let archive = zip_deflated(&[("a", &content), ("b", b"next")]);
+            let (seen, whole, hits) = list("a.zip", &stating(archive, size), &narrow());
+            assert_eq!(whole, all, "{size}");
+            assert_eq!(hits.contains(hit::ARCHIVE_BYTES), !all, "{size}");
+            assert_eq!(seen.len(), if all { 2 } else { 1 }, "{size}");
+            assert_eq!(seen.last().unwrap().0, "b", "{size}");
+        }
+    }
+
+    /// The directory of a ZIP archive can state any size. Room for all of it is
+    /// made when a usual size of it has come, and not before.
+    #[test]
+    fn a_size_that_a_zip_archive_only_states_takes_no_memory() {
+        let content = filler(900);
+        let archive = stating(zip_deflated(&[("a", &content)]), 20_000);
+        let (seen, whole, _) = list("a.zip", &archive, &narrow());
+        assert!(!whole && seen[0].1 == content);
+        let room = seen[0].1.capacity();
+        assert!(room < 2_000, "{room} bytes");
     }
 
     /// No more than 1,000 bytes are reserved for a file that states a size of

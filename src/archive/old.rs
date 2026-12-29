@@ -5,9 +5,9 @@
 //! \[MS-CAB\] and \[MS-MCI\] (the MSZIP method); the RPM package format.
 
 use super::deflate::behind;
-use super::out::{goes_on, take, Out, Take};
+use super::out::{goes_on, take, Out, Pieces, Take};
 use super::passing::{Blocks, Held};
-use super::{append, label, BlockCount, Unpacked, CLOSED_START};
+use super::{append, label, room_for_all, BlockCount, Unpacked, CLOSED_START};
 use crate::limits::hit;
 use crate::parse::{be_u32, le_u16, le_u32};
 use miniz_oxide::inflate::core::DecompressorOxide;
@@ -29,12 +29,7 @@ struct Codes {
 /// Unpack a file of `compress`: LZW, with codes that grow from 9 bits up to
 /// the number that the third byte states. When more than `most` bytes come
 /// out, `more` says of those that are there how many there may be in all.
-fn lzw(
-    data: &[u8],
-    mut most: u64,
-    more: impl Fn(&[u8]) -> u64,
-    out: &mut Zeroizing<Vec<u8>>,
-) -> Unpacked {
+fn lzw(data: &[u8], mut most: u64, more: impl Fn(&[u8]) -> u64, out: &mut Pieces) -> Unpacked {
     let (Some(flags), Some(body)) = (data.get(2), data.get(3..)) else {
         return Unpacked::Damaged;
     };
@@ -77,7 +72,7 @@ fn lzw(
             };
             first = byte;
             previous = Some(code);
-            append(out, &[byte]);
+            out.add(&[byte]);
             continue;
         };
         if code == CLEAR && clears {
@@ -111,13 +106,13 @@ fn lzw(
         turned.push(first);
         let made = (out.len() + turned.len()) as u64;
         if made > most {
-            most = more(out);
+            most = more(out.start());
             if made > most {
                 return Unpacked::TooLarge;
             }
         }
         turned.reverse();
-        append(out, &turned);
+        out.add(&turned);
         if codes.next < room {
             if let (Some(before), Some(last)) = (
                 codes.before.get_mut(codes.next),
@@ -138,7 +133,7 @@ pub(super) fn compressed(data: &[u8], outer: &str, to: &mut Out<'_>) -> bool {
         Take::Go(n) => n,
         Take::Skip | Take::Stop => return false,
     };
-    let mut content = Zeroizing::new(Vec::new());
+    let mut content = Pieces::new(to.limits);
     let (limits, budget) = (to.limits, &*to.budget);
     let more = |content: &[u8]| {
         if goes_on(content, limits, budget) {
@@ -162,7 +157,7 @@ pub(super) fn compressed(data: &[u8], outer: &str, to: &mut Out<'_>) -> bool {
         "content".to_string()
     };
     to.visit
-        .file(&name, std::mem::take(&mut *content), to.budget);
+        .file(&name, std::mem::take(&mut *content.whole()), to.budget);
     matches!(end, Unpacked::Whole(_))
 }
 
@@ -395,19 +390,34 @@ pub(super) fn has_other_method(head: &[u8]) -> bool {
     cabinet_head(head).is_none_or(|cabinet| cabinet.folders.iter().any(|f| f.method > 1))
 }
 
-/// Unpack a folder up to `limit` bytes. A block of MSZIP is a stream of
-/// DEFLATE that looks back into the blocks before it.
+/// How many bytes `count` blocks from `at` on unpack to, as they say.
+fn stated(data: &[u8], mut at: usize, count: usize, reserved: usize) -> u64 {
+    let mut all = 0;
+    for _ in 0..count {
+        let word = |n: usize| data.get(at + n..).and_then(le_u16);
+        let (Some(packed), Some(size)) = (word(4), word(6)) else {
+            break;
+        };
+        all += u64::from(size);
+        at += 8 + reserved + usize::from(packed);
+    }
+    all
+}
+
+/// Unpack a folder up to `limit` bytes, where as a rule there are up to
+/// `usual` ones. A block of MSZIP is a stream of DEFLATE that looks back into
+/// the blocks before it.
 fn unpack(
     data: &[u8],
     folder: &Folder,
     reserved: usize,
-    limit: usize,
+    (usual, limit): (u64, usize),
     out: &mut Zeroizing<Vec<u8>>,
     blocks: &BlockCount,
 ) -> Unpacked {
     let mut state = Box::<DecompressorOxide>::default();
     let mut at = folder.start;
-    for _ in 0..folder.blocks {
+    for done in 0..folder.blocks {
         // One that holds nothing is a step too.
         let Some(head) = data.get(at..).filter(|_| blocks.take()) else {
             return Unpacked::Damaged;
@@ -420,11 +430,15 @@ fn unpack(
         let Some(block) = head.get(start..start + packed) else {
             return Unpacked::Damaged;
         };
-        at += start + packed;
         let before = out.len();
         if before + size > limit {
             return Unpacked::TooLarge;
         }
+        if before + size > out.capacity() && (before + size) as u64 > usual {
+            let all = before as u64 + stated(data, at, folder.blocks - done, reserved);
+            room_for_all(out, size, usual, all.min(limit as u64));
+        }
+        at += start + packed;
         if folder.method == 0 {
             append(out, block);
             if packed != size {
@@ -490,7 +504,8 @@ pub(super) fn cabinet(data: &[u8], to: &mut Out<'_>) -> bool {
         let limit = before.min(to.budget.large.max(to.limits.archive_max_entry_bytes));
         let mut content = Zeroizing::new(Vec::new());
         let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-        let end = unpack(data, folder, cabinet.reserved, limit, &mut content, &blocks);
+        let most = (to.limits.archive_max_entry_bytes, limit);
+        let end = unpack(data, folder, cabinet.reserved, most, &mut content, &blocks);
         whole &= matches!(end, Unpacked::Whole(_));
         if end == Unpacked::TooLarge || blocks.is_over() {
             to.hits.insert(hit::ARCHIVE_BYTES.to_string());
@@ -563,7 +578,7 @@ pub(crate) mod tests {
 
     /// Pack as compress(1) does: codes from 9 bits up to `widest`, and the
     /// table emptied when it is full.
-    fn pack(data: &[u8], widest: usize) -> Vec<u8> {
+    pub(crate) fn pack(data: &[u8], widest: usize) -> Vec<u8> {
         let mut out = vec![0x1F, 0x9D, 0x80 | u8::try_from(widest).unwrap()];
         let (mut bits, mut used) = (Vec::<bool>::new(), 0usize);
         let mut table = std::collections::HashMap::<(usize, u8), usize>::new();
@@ -869,6 +884,28 @@ pub(crate) mod tests {
         let (whole, files, at_the_limit) = open_in("setup.cab", &data, &limits);
         assert!(!whole && at_the_limit);
         assert_eq!(names(&files), ["a"]);
+    }
+
+    /// Each block of a folder says how much it holds. A buffer that doubles
+    /// would have room for much that never comes.
+    #[test]
+    fn a_folder_of_a_cabinet_takes_no_more_room_than_it_needs() {
+        let data = plain_cabinet(&[("a", &vec![7; 200_000])]);
+        let cabinet = cabinet_head(&data).unwrap();
+        let mut content = Zeroizing::new(Vec::new());
+        let blocks = Budget::new(&Limits::default()).blocks;
+        let most = (40_000, 300_000);
+        let end = unpack(
+            &data,
+            &cabinet.folders[0],
+            cabinet.reserved,
+            most,
+            &mut content,
+            &blocks,
+        );
+        assert!(end == Unpacked::Whole(data.len()) && content.len() == 200_000);
+        let room = content.capacity();
+        assert!(room <= 201_000, "{room} bytes");
     }
 
     /// A package of RPM around a packed content.

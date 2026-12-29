@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 use super::closed::is_text;
 use super::passing::Blocks;
-use super::{append, kind, not_opened, Budget, Kind, Visitor, CLOSED_START};
+use super::{grow, kind, not_opened, Budget, Kind, Visitor, CLOSED_START};
 use crate::limits::{hit, Limits};
 
 /// What is still allowed for one archive, and where its files go.
@@ -105,6 +105,68 @@ fn whole(from: &mut dyn Read, size: u64, usual: u64) -> Option<Zeroizing<Vec<u8>
     Some(body)
 }
 
+/// A content of which nobody knows how long it is. Until its end it is held in
+/// pieces, so that the memory holds it once. A buffer that grows is copied, and
+/// for a while there are two of it.
+pub(super) struct Pieces {
+    /// Those that are full
+    full: Vec<Zeroizing<Vec<u8>>>,
+    last: Zeroizing<Vec<u8>>,
+    /// The size of one piece: what a file may have as a rule
+    each: usize,
+}
+
+impl Pieces {
+    pub(super) fn new(limits: &Limits) -> Self {
+        let each = usize::try_from(limits.archive_max_entry_bytes).unwrap_or(usize::MAX);
+        Self {
+            full: Vec::new(),
+            last: Zeroizing::default(),
+            each: each.max(1),
+        }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.full.len() * self.each + self.last.len()
+    }
+
+    /// The first piece, which is all of it up to a usual size.
+    pub(super) fn start(&self) -> &[u8] {
+        self.full.first().unwrap_or(&self.last)
+    }
+
+    pub(super) fn add(&mut self, mut more: &[u8]) {
+        while !more.is_empty() {
+            let room = self.each.saturating_sub(self.last.len());
+            if room == 0 {
+                let next = Zeroizing::new(Vec::with_capacity(self.each));
+                self.full.push(std::mem::replace(&mut self.last, next));
+                continue;
+            }
+            let (now, later) = more.split_at(more.len().min(room));
+            let needed = self.last.len() + now.len();
+            if needed > self.last.capacity() {
+                let twice = self.last.capacity().saturating_mul(2);
+                grow(&mut self.last, twice.clamp(needed, self.each));
+            }
+            self.last.extend_from_slice(now);
+            more = later;
+        }
+    }
+
+    /// All of it in one. The pieces are let go one by one on the way.
+    pub(super) fn whole(self) -> Zeroizing<Vec<u8>> {
+        if self.full.is_empty() {
+            return self.last;
+        }
+        let mut all = Zeroizing::new(Vec::with_capacity(self.len()));
+        for piece in self.full.into_iter().chain([self.last]) {
+            all.extend_from_slice(&piece);
+        }
+        all
+    }
+}
+
 impl Out<'_> {
     /// Hand on the file that has `size` bytes from `at` on. Returns whether all
     /// of it was read, and `None` where the archive ends: a limit was reached,
@@ -184,22 +246,26 @@ impl Out<'_> {
             most = most.max(self.budget.large);
         }
         let most = most.min(self.budget.bytes);
-        let mut bytes = start;
+        let mut held = Pieces::new(self.limits);
+        held.add(&start);
+        drop(start);
         let mut piece = Zeroizing::new(vec![0u8; 64 * 1024]);
+        let mut n = 0;
         loop {
-            if bytes.len() as u64 > most {
+            if (held.len() + n) as u64 > most {
                 self.hits.insert(hit::ARCHIVE_BYTES.to_string());
                 self.budget.bytes = self.budget.bytes.saturating_sub(most);
                 return false;
             }
-            let Ok(n @ 1..) = content.read(&mut piece) else {
-                break;
+            held.add(piece.get(..n).unwrap_or_default());
+            n = match content.read(&mut piece) {
+                Ok(more @ 1..) => more,
+                _ => break,
             };
-            append(&mut bytes, piece.get(..n).unwrap_or_default());
         }
-        self.budget.bytes = self.budget.bytes.saturating_sub(bytes.len() as u64);
+        self.budget.bytes = self.budget.bytes.saturating_sub(held.len() as u64);
         self.visit
-            .file(name, std::mem::take(&mut *bytes), self.budget);
+            .file(name, std::mem::take(&mut *held.whole()), self.budget);
         true
     }
 }

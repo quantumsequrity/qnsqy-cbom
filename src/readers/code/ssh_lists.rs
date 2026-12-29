@@ -218,6 +218,7 @@ impl Code<'_> {
             self.match_brackets();
             self.collect();
         }
+        let mut of_jsch = None;
         for at in 0..self.tokens.len() {
             if self.stopped {
                 break;
@@ -241,7 +242,16 @@ impl Code<'_> {
                     self.list_of_jsch(at);
                 }
                 Language::Java if word == "genKeyPair" && self.is_sign(at + 1, "(") => {
-                    self.key_of_jsch(at);
+                    let known = match self.path(at).0.as_slice() {
+                        ["com", "jcraft", "jsch", "KeyPair", _] => true,
+                        ["KeyPair", _] => {
+                            *of_jsch.get_or_insert_with(|| self.takes_in_key_pair_of_jsch())
+                        }
+                        _ => false,
+                    };
+                    if known {
+                        self.key_of_jsch(at);
+                    }
                 }
                 Language::Go => {
                     if let Some((_, what)) = OF_GO.iter().find(|(name, _)| *name == word) {
@@ -302,12 +312,37 @@ impl Code<'_> {
         }
     }
 
+    /// Whether `KeyPair` in a Java file is the class of JSch: an import names
+    /// it, or the whole package, and no other class of this name is there.
+    fn takes_in_key_pair_of_jsch(&self) -> bool {
+        let mut of_jsch = false;
+        for at in 0..self.tokens.len() {
+            match self.word(at) {
+                Some("import" | "package") => {
+                    let path = at + 1..=self.end_of_path(at + 1);
+                    let path: Vec<&str> = path.filter_map(|at| self.word(at)).collect();
+                    match path.as_slice() {
+                        ["com", "jcraft", "jsch"] | ["com", "jcraft", "jsch", "KeyPair"] => {
+                            of_jsch = true;
+                        }
+                        [.., "KeyPair"] => return false,
+                        _ => {}
+                    }
+                }
+                Some("class" | "interface" | "enum" | "record")
+                    if self.is_word(at + 1, "KeyPair") =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+        of_jsch
+    }
+
     /// `KeyPair.genKeyPair(jsch, KeyPair.RSA, 2048)`. Without a size the
     /// library takes 1024 bits (`KeyPair.java`).
     fn key_of_jsch(&mut self, at: usize) {
-        if !matches!(self.path(at).0.as_slice(), [.., "KeyPair", "genKeyPair"]) {
-            return;
-        }
         let arguments = self.arguments(at);
         let Some(kind) = arguments.get(1).map(|part| self.text(part.end - 1)) else {
             return;
@@ -529,6 +564,40 @@ mod tests {
         }
         let own = "class A { void f(int n) {\n KeyPair.genKeyPair(a, KeyPair.RSA, 1024);\n} }\n";
         assert!(found("A.java", own).is_empty());
+    }
+
+    /// Other classes are called `KeyPair` too, and a file can have one itself.
+    #[test]
+    fn a_key_pair_is_that_of_jsch_when_the_file_takes_it_in() {
+        for (head, class, known) in [
+            ("import com.jcraft.jsch.KeyPair;", "KeyPair", true),
+            ("import com.jcraft.jsch.*;", "KeyPair", true),
+            ("package com.jcraft.jsch;", "KeyPair", true),
+            ("import java.util.List;", "com.jcraft.jsch.KeyPair", true),
+            ("import com.jcraft.jsch.Session;", "KeyPair", false),
+            (
+                "import com.jcraft.jsch.*; import org.example.KeyPair;",
+                "KeyPair",
+                false,
+            ),
+            (
+                "import com.jcraft.jsch.*; class KeyPair { }",
+                "KeyPair",
+                false,
+            ),
+            (
+                "import com.jcraft.jsch.KeyPair; class B { enum KeyPair { RSA } }",
+                "KeyPair",
+                false,
+            ),
+            ("import com.jcraft.jsch.*;", "org.example.KeyPair", false),
+        ] {
+            let text = format!(
+                "{head}\nclass A {{ void f(JSch jsch) {{\n {class}.genKeyPair(jsch, {class}.RSA, 2048);\n}} }}\n"
+            );
+            let want: &[&str] = if known { &["RSA-2048@3"] } else { &[] };
+            assert_eq!(found("A.java", &text), want, "{head} {class}");
+        }
     }
 
     #[test]
