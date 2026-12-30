@@ -171,7 +171,7 @@ try {
     check(name, wide >= 1580 && wide <= 1660 && left.length > 1 && left.every((room) => Math.abs(room) <= 1), `${wide}, and beside its parts ${left}`);
     await page.width(1200);
   };
-  await across('and it uses the width of a screen', "...document.querySelectorAll('.star, #title, .field, .more')");
+  await across('and it uses the width of a screen', "...document.querySelectorAll('.star, #title, .field, .more, .helped')");
   await page.width(1200);
 
   await page.ask('document.querySelector("[data-example=image]").click()');

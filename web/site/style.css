@@ -78,9 +78,16 @@ canvas{display:block;width:100%;height:144px}
 .other select{font:inherit;color:var(--ink);background:var(--paper);border:0;border-bottom:2px solid var(--ink);padding:6px 4px;margin-left:6px}
 
 .more{margin-top:36px;padding-top:28px;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 48px}
-.more h2{font:400 var(--head)/1.25 var(--display);margin:0 0 8px;text-wrap:balance}
+.more h2,.helped h2{font:400 var(--head)/1.25 var(--display);margin:0 0 8px;text-wrap:balance}
 .more p{max-width:70ch;margin:0;text-wrap:pretty}
 .more pre{margin:16px 0 0;padding:16px 18px;background:var(--empty);overflow-x:auto;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* The projects: one row for each. On a small screen its three parts stand below each other. */
+.helped{margin-top:44px;padding-top:28px;border-top:2px solid var(--ink)}
+.helped p{margin:0;text-wrap:pretty}
+.helped ul{list-style:none;margin:20px 0 0;padding:0}
+.helped li{padding:12px 0;border-top:1px solid var(--line);display:grid;gap:4px 32px}
+.helped li>span{text-wrap:balance}
+.where{display:flex;flex-wrap:wrap;gap:2px 16px;color:var(--quiet);font-size:var(--small);overflow-wrap:anywhere}
 footer{padding:56px 0 40px;color:var(--quiet);font-size:14px}
 footer p{max-width:70ch;margin:0 0 8px}
 
@@ -101,7 +108,8 @@ footer p{max-width:70ch;margin:0 0 8px}
   :root{--small:16px;--say:22px;--least:240}
   .top nav{gap:32px}
   main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:clamp(40px,3.4vw,80px);align-items:start}
-  h1,.result,.more{grid-column:1/-1}
+  h1,.result,.more,.helped{grid-column:1/-1}
+  .helped li{grid-template-columns:minmax(0,3fr) minmax(0,13fr) minmax(0,6fr);align-items:baseline}
   /* The last words of a text stay together, so that no line ends with one or two alone. */
   .end{white-space:nowrap}
   .what{text-wrap:balance}
