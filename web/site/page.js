@@ -192,8 +192,8 @@ function sentence({ files, closed, folders, squares }) {
   else if (closed < files) found.push('No cryptography was found.');
   if (folders) found.push(`${several(folders, 'folder')} could not be opened.`);
   const first = `${all}${!closed ? ' read.' : files === 1 ? `. It ${read}` : `, ${number(closed)} ${read}`}`;
-  // A number stays beside its word, and a last word does not stand alone.
-  const text = `${first}\n${found.join(' ')}`.replace(/(\d) /g, '$1\u00a0').replace(/ (\w+\.)/g, '\u00a0$1');
+  // A number stays beside its word, and the last words do not stand alone.
+  const text = `${first}\n${found.join(' ')}`.replace(/(\d) /g, '$1\u00a0').replace(/[ \u00a0](\w+) (\w+\.)/g, '\u00a0$1\u00a0$2');
   return `${title === all ? '' : `${title}, `}${text}`;
 }
 
@@ -225,6 +225,31 @@ function show(html) {
   const [list, standing] = [head('Assets ('), head('Algorithms against')];
   if (list && standing) list.before(standing, standing.nextElementSibling);
   list?.after(page.querySelector('.tiles'));
+  // On a screen a cell with a finding has two columns, and the text behind the
+  // last list has three.
+  const wrap = (name, first, isIn) => {
+    const one = page.createElement('div');
+    one.className = name;
+    first.before(one);
+    while (one.nextSibling && isIn(one.nextSibling)) one.append(one.nextSibling);
+  };
+  for (const cell of page.querySelectorAll('.findings td:last-child, td.note')) wrap('says', cell.firstChild, (node) => !node.className);
+  const last = head('How complete');
+  if (last) wrap('words', last, () => true);
+  // The last words of a text stay together: no line has one or two of them alone.
+  const texts = page.createTreeWalker(page.body, NodeFilter.SHOW_TEXT);
+  const ends = [];
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    const at = text.data.search(/ \S+ \S+ \S+\s*$/);
+    if (at >= 0 && text.data.length - at < 32 && !text.parentElement.closest('.tile')) ends.push([text, at + 1]);
+  }
+  for (const [text, at] of ends) {
+    const end = page.createElement('span');
+    end.className = 'end';
+    end.append(text.splitText(at));
+    text.after(end);
+  }
   const host = at('report');
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
@@ -235,11 +260,47 @@ const OURS = `
 :host{display:block;color:var(--ink);font:16px/1.55 var(--text)}
 main{max-width:none;padding:0}
 main>h1,main>.sub{display:none}
-h2{font:400 22px/1.2 var(--display);border:0;margin:36px 0 12px;padding:0}
+h2{font:400 var(--head)/1.2 var(--display);border:0;margin:36px 0 12px;padding:0}
 .tiles{margin:0}
 .tile{border-radius:0;border-width:0 0 0 3px;background:none}
 .tile b{font:400 30px/1.1 var(--display)}
 @media (max-width:640px){table,tbody,tr,td{display:block}tr:has(th){display:none}td,td.num{border:0;padding:2px 0;text-align:left;white-space:normal}tr{padding:12px 0;border-bottom:1px solid var(--line)}}
+/* On a screen what a finding says and what to do stand side by side. */
+@media (min-width:1000px){
+.tiles{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 0}
+.tile{padding-right:0}
+.tile b{font-size:33px}
+.tile span{display:block;font-size:13px;text-wrap:balance}
+th,td.where,div.where,.src,code,footer{font-size:14px}
+table{font-size:15px;text-wrap:pretty}
+p,.says{max-width:68ch}
+td.num{text-align:left}
+.bar{height:10px;margin-top:.45em;border-radius:0}
+.findings td{border:0}.findings tr{border-bottom:1px solid var(--line)}
+.findings th:nth-child(2){width:32%}
+.findings td:last-child:not([colspan]){display:grid;grid-template:auto 1fr/minmax(0,4fr) minmax(0,3fr);column-gap:clamp(32px,3vw,64px)}
+.findings .do{grid-area:1/2/3/3;margin:0}.findings .src{grid-column:1}
+.assets th:first-child{width:12%}.assets th:nth-child(2){width:30%}.assets th:nth-child(3){width:12%}
+.words{columns:3 340px;column-gap:48px}
+.words h2{column-span:all}
+.words table{margin:0 0 14px}
+.words p,.words footer{break-inside:avoid;margin:0 0 10px;text-wrap:pretty}
+.words footer{border:0;padding:0}
+}
+@media (min-width:1240px){.end{white-space:nowrap}.findings th:first-child{width:7%}}
+@media (min-width:1640px){
+:host{font-size:18px}
+table{font-size:16px}
+.findings th:nth-child(2){width:27%}
+.tile b{font-size:44px}
+.tile span,th,td.where,div.where,.src,code,footer{font-size:15px}
+}
+@media (min-width:2480px){
+:host{font-size:21px}
+table{font-size:20px}
+.tile b{font-size:55px}
+.tile span,th,td.where,div.where,.src,code,footer{font-size:18px}
+}
 `;
 
 // The result is gone with the scanner that held it. A scan that was asked for
@@ -290,7 +351,7 @@ async function picture() {
   const squares = plan(1100, () => 340);
   pen.save();
   pen.translate(50, 184);
-  paint(pen, squares, Math.floor(340 / squares.cell), colours);
+  paint(pen, squares, Math.max(squares.rows, Math.floor(340 / squares.cell)), colours);
   pen.restore();
   let x = 50;
   for (const [colour, text] of [[colours.change, 'has to change'], [colours.keep, 'other cryptography']]) {
@@ -396,29 +457,32 @@ at('examples').onclick = (event) => { if (event.target.dataset.example) example(
 
 // The squares: one for each file, in the order in which they are read. When
 // there are more files than room, one stands for several. `most` says how high
-// the field may be with squares of a size.
+// the field may be with squares of a size. A cell is a square and the gap behind
+// it. The cells are then a little wider, so that the last one ends at the edge.
 function plan(wide, most) {
   const count = Math.max(map.count, 1);
   let cell = 48;
   let each = 1;
-  const columns = () => Math.max(1, Math.floor(wide / cell));
-  const high = () => Math.ceil(count / each / columns()) * cell;
-  while (cell > 8 && high() > most(cell)) cell -= 2;
-  while (high() > most(0)) each += 1;
-  return { cell, each, columns: columns(), squares: Math.ceil(map.count / each) };
+  const gap = () => Math.max(2, Math.round(cell / 6));
+  const columns = () => Math.max(1, Math.floor((wide + gap()) / cell));
+  const rows = () => Math.ceil(count / each / columns());
+  while (cell > 8 && rows() * cell > most(cell)) cell -= 2;
+  while (rows() * cell > most(0)) each += 1;
+  return { cell: (wide + gap()) / columns(), gap: gap(), each, columns: columns(), rows: rows(), squares: Math.ceil(map.count / each) };
 }
 // A square shows the most that one of its files says.
 const STATES = ['empty', 'none', 'keep', 'change'];
-function paint(pen, { cell, each, columns, squares }, rows, colours) {
-  const size = cell - Math.max(2, Math.round(cell / 6));
+function paint(pen, { cell, gap, each, columns, squares }, rows, colours, ratio = 1) {
+  const edge = (at, less = 0) => Math.round((at * cell - less) * ratio);
   const shown = new Uint8Array(rows * columns).fill(1, 0, squares);
   for (const [at, { state }] of map.lit) {
     const index = Math.floor((at - 1) / each);
     shown[index] = Math.max(shown[index], STATES.indexOf(state));
   }
   shown.forEach((state, index) => {
+    const [x, y] = [index % columns, Math.floor(index / columns)];
     pen.fillStyle = colours[STATES[state]];
-    pen.fillRect((index % columns) * cell, Math.floor(index / columns) * cell, size, size);
+    pen.fillRect(edge(x), edge(y), edge(x + 1, gap) - edge(x), edge(y + 1, gap) - edge(y));
   });
 }
 // While a scan runs, news come faster than a slow device can draw.
@@ -430,20 +494,19 @@ function drawSoon() {
 }
 function draw() {
   const ratio = devicePixelRatio || 1;
-  const wide = field.clientWidth;
-  Object.assign(map, plan(wide, (cell) => (cell > 24 ? 100 : cell ? 320 : 420)));
-  const rows = Math.max(Math.ceil(map.squares / map.columns), Math.round(120 / map.cell));
-  canvas.width = wide * ratio;
-  canvas.height = rows * map.cell * ratio;
-  canvas.style.height = `${rows * map.cell}px`;
+  const least = Number(getComputedStyle(field).getPropertyValue('--least'));
+  Object.assign(map, plan(field.clientWidth, (cell) => (cell > 24 ? least : cell ? 320 : 420)));
+  const rows = Math.max(map.rows, Math.ceil(least / map.cell));
+  const high = Math.round(rows * map.cell - map.gap);
+  canvas.width = field.clientWidth * ratio;
+  canvas.height = high * ratio;
+  canvas.style.height = `${high}px`;
   const pen = canvas.getContext('2d');
-  pen.scale(ratio, ratio);
-  if (map.start) at('drop').style.right = `${wide - map.columns * map.cell + map.cell / 6}px`;
   const colour = getComputedStyle(document.documentElement);
   const [none, keep, change, empty] = ['--none', '--ink', '--change', '--empty'].map((name) => colour.getPropertyValue(name));
-  paint(pen, map, rows, { none, keep, change, empty });
+  paint(pen, map, rows, { none, keep, change, empty }, ratio);
   // At the start the squares are a frame around the line that asks for a file.
-  if (map.start) pen.clearRect(map.cell, map.cell, (map.columns - 2) * map.cell, (rows - 2) * map.cell);
+  if (map.start) pen.clearRect(...[1, 1, map.columns - 2, rows - 2].map((cells) => Math.round(cells * map.cell * ratio)));
 }
 new ResizeObserver(draw).observe(field);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
@@ -453,8 +516,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 canvas.onpointermove = canvas.onpointerdown = (event) => {
   const { left, top } = canvas.getBoundingClientRect();
   const column = Math.floor((event.clientX - left) / map.cell);
-  // The room beside the last column belongs to no square.
-  const index = column < map.columns ? Math.floor((event.clientY - top) / map.cell) * map.columns + column : -1;
+  // The first and the last point of the edge can lie a little outside.
+  const index = column >= 0 && column < map.columns ? Math.floor((event.clientY - top) / map.cell) * map.columns + column : -1;
   const here = [];
   for (let at = index * map.each + 1; at <= (index + 1) * map.each; at += 1) if (map.lit.has(at)) here.push(map.lit.get(at));
   tip.hidden = !here.length;

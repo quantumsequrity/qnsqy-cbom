@@ -5,6 +5,10 @@
   color-scheme:light dark;
   --paper:#fff;--ink:#0a0a0a;--change:#fa6400;--none:#dedbd4;--empty:#f4f2ee;--quiet:#5d594f;--line:#d9d5cc;
   --display:"Departure Mono",ui-monospace,monospace;--text:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* the sizes of the letters: the text, beside it, headings, the line over the squares */
+  --size:17px;--small:15px;--head:22px;--say:20px;
+  /* how high the field is at the least, in pixels: page.js reads it */
+  --least:120;
   /* what the report asks for */
   --bg:var(--paper);--fg:var(--ink);--muted:var(--quiet);--panel:var(--empty);--link:#9a3f00;
   --critical:#a11212;--high:#b34700;--medium:#855b00;--low:#3f4a5a;--info:var(--quiet);
@@ -17,23 +21,23 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--text)}
+body{margin:0;background:var(--paper);color:var(--ink);font:var(--size)/1.55 var(--text)}
 a{color:inherit;text-decoration-color:var(--change);text-decoration-thickness:2px;text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--change);outline-offset:3px}
 
-.top,main,footer{max-width:1120px;margin:0 auto;padding:0 24px}
-.top{display:flex;align-items:center;justify-content:space-between;padding-top:22px;padding-bottom:22px}
+.top,main,footer{width:min(100% - 48px,clamp(1360px,84vw,2160px));margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;padding:22px 0}
 .brand{font:400 20px/1 var(--display);text-decoration:none;display:flex;align-items:center;gap:12px}
 .mark{width:14px;height:14px;background:var(--change)}
-.top nav{display:flex;gap:22px;font-size:15px}
+.top nav{display:flex;gap:22px;font-size:var(--small)}
 .top nav a{text-decoration:none}
 .top nav a:hover{text-decoration:underline;text-decoration-color:var(--change)}
 .top nav{align-items:center}
 .top nav .star{border:2px solid var(--ink);padding:7px 12px;font-weight:500}
 .top nav .star:hover{background:var(--change);border-color:var(--change);color:#0a0a0a;text-decoration:none}
 
-.ask{padding:36px 0;max-width:860px}
-h1{font:400 clamp(34px,6vw,60px)/1.08 var(--display);letter-spacing:-.02em;margin:0 0 20px;text-wrap:balance}
+.ask{padding:0 0 36px;max-width:860px}
+h1{font:400 clamp(34px,6vw,60px)/1.08 var(--display);letter-spacing:-.02em;margin:0 0 20px;padding-top:36px;max-width:860px;text-wrap:balance}
 .lead{font-size:19px;max-width:62ch;margin:0 0 28px;text-wrap:pretty}
 .choose{display:flex;flex-wrap:wrap;gap:12px}
 .button{font:500 16px/1 var(--text);color:var(--ink);background:none;border:2px solid var(--ink);padding:14px 20px;cursor:pointer;display:inline-block}
@@ -52,39 +56,92 @@ canvas{display:block;width:100%;height:144px}
 /* Before there is a file: a frame of squares, and a line that asks for one. */
 .drop{position:absolute;inset:0;display:grid;place-items:center;font:400 20px/1.35 var(--display);cursor:pointer}
 .drop span{background:var(--paper)}
-@media (pointer:coarse){.start{display:none}}
+@media (pointer:coarse) and (max-width:999px){.start{display:none}}
 .tip{position:absolute;z-index:1;margin:0;max-width:420px;padding:10px 12px;background:var(--ink);color:var(--paper);font-size:14px;line-height:1.4;pointer-events:none}
 .tip span{display:block}
 .tip span+span{margin-top:8px}
 .tip b{display:block;font:400 13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-.what{font:400 20px/1.35 var(--display);margin:0;overflow-wrap:anywhere;white-space:pre-line;text-wrap:pretty}
+.what{font:400 var(--say)/1.35 var(--display);margin:0;overflow-wrap:anywhere;white-space:pre-line;text-wrap:pretty}
 .what:not(:empty){min-height:2.7em;margin-bottom:20px}
 /* What stands there when page.js does not run. It takes no room until then. */
 .late{animation:late 0s 4s both}
 @keyframes late{from{visibility:hidden;max-height:0;min-height:0;margin:0}}
-.legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 24px;margin:16px 0 0;padding:0;color:var(--quiet);font-size:15px}
+.legend{list-style:none;display:flex;flex-wrap:wrap;gap:6px 24px;margin:16px 0 0;padding:0;color:var(--quiet);font-size:var(--small)}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:8px}
-.part{margin:10px 0 0;color:var(--quiet);font-size:15px}
+.part{margin:10px 0 0;color:var(--quiet);font-size:var(--small)}
 .legend .change{background:var(--change)}.legend .keep{background:var(--ink)}.legend .none{background:var(--none)}
 
 .result{padding-top:36px}
 .save{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.other,.quiet{font-size:15px;margin-left:8px}
+.other,.quiet{font-size:var(--small);margin-left:8px}
 .other{color:var(--quiet)}
 .other select{font:inherit;color:var(--ink);background:var(--paper);border:0;border-bottom:2px solid var(--ink);padding:6px 4px;margin-left:6px}
 
 .more{margin-top:36px;padding-top:28px;border-top:2px solid var(--ink);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px 48px}
-.more h2{font:400 22px/1.25 var(--display);margin:0 0 8px;text-wrap:balance}
-.more p{margin:0;text-wrap:pretty}
+.more h2{font:400 var(--head)/1.25 var(--display);margin:0 0 8px;text-wrap:balance}
+.more p{max-width:70ch;margin:0;text-wrap:pretty}
 .more pre{margin:16px 0 0;padding:16px 18px;background:var(--empty);overflow-x:auto;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-footer{padding-top:56px;padding-bottom:40px;color:var(--quiet);font-size:14px}
-footer p{max-width:76ch;margin:0 0 8px}
+footer{padding:56px 0 40px;color:var(--quiet);font-size:14px}
+footer p{max-width:70ch;margin:0 0 8px}
 
 @media (max-width:640px){
   body{font-size:16px}
   .top nav a:not(:last-child){display:none}
-  .ask{padding:28px 0 28px}
+  h1{padding-top:28px}
+  .ask{padding-bottom:28px}
   .lead{font-size:17px}
   .what{font-size:17px}
   .button{padding:13px 16px}
+}
+
+/* A screen: the title over the whole width, below it the words and the field side by side. The sizes of the title
+   are those at which the points of its letters fall on the points of the screen. */
+@media (min-width:1000px){
+  html{scrollbar-gutter:stable}
+  :root{--small:16px;--say:22px;--least:240}
+  .top nav{gap:32px}
+  main{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:clamp(40px,3.4vw,80px);align-items:start}
+  h1,.result,.more{grid-column:1/-1}
+  /* The last words of a text stay together, so that no line ends with one or two alone. */
+  .end{white-space:nowrap}
+  .what{text-wrap:balance}
+  h1{font-size:44px;letter-spacing:-1px;max-width:none;margin:0 0 28px -.08em}
+  .ask{max-width:none;padding:0}
+  .lead{font-size:20px;margin-bottom:28px}
+  .examples{margin-top:28px}
+  .examples span{display:block}
+  .field.start{--least:288}
+  .drop{font-size:33px}
+  .save .quiet{margin-left:auto}
+  .more{margin-top:44px}
+  footer{display:flex;justify-content:space-between;gap:12px 56px}
+  footer p{max-width:66ch}
+  footer p+p{flex:none}
+}
+@media (min-width:1240px){h1{font-size:55px}.lead{font-size:21px}}
+@media (min-width:1500px){
+  .more{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .program{grid-column:span 2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px;align-content:start}
+  .program h2{grid-column:1/-1}
+  .more pre{display:grid;align-items:center;margin:4px 0 0;padding:20px 28px;font-size:19px}
+}
+@media (min-width:1640px){
+  :root{--size:18px}
+  h1{font-size:66px;letter-spacing:-2px}
+  .lead{font-size:23px;line-height:1.5}
+  .button{font-size:18px;padding:18px 26px}
+  .field.start{--least:336}
+}
+@media (min-width:1900px){h1{font-size:77px}.lead{font-size:24px}}
+@media (min-width:2480px){
+  :root{--size:21px;--small:18px;--head:28px;--say:28px;--least:336}
+  h1{font-size:99px}
+  .brand{font-size:26px}
+  .lead{font-size:32px}
+  .button{font-size:21px;padding:22px 32px}
+  .examples{font-size:20px}
+  .field.start{--least:432}
+  .drop{font-size:44px}
+  .more pre{font-size:24px}
+  footer{font-size:17px}
 }

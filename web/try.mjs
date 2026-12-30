@@ -159,6 +159,19 @@ try {
     const ends = await page.ask(`document.querySelector('${last}').getBoundingClientRect().bottom`);
     check(`and what matters stands in the first view of ${name}`, ends <= high, `${ends} of ${high}`);
   }
+  // The page is no narrow column in the middle of a screen: it takes about 1,600
+  // of 1,920 pixels, and its parts end where it ends.
+  const across = async (name, parts) => {
+    await page.width(1920);
+    await later(200);
+    const [wide, ...left] = await page.ask(`(() => {
+      const [all, ...parts] = [document.querySelector('main'), ${parts}].map((one) => one.getBoundingClientRect());
+      return [all.width, ...parts.map(({ right }) => all.right - right)].map(Math.round);
+    })().join()`).then((said) => said.split(',').map(Number));
+    check(name, wide >= 1580 && wide <= 1660 && left.length > 1 && left.every((room) => Math.abs(room) <= 1), `${wide}, and beside its parts ${left}`);
+    await page.width(1200);
+  };
+  await across('and it uses the width of a screen', "...document.querySelectorAll('.star, #title, .field, .more')");
   await page.width(1200);
 
   await page.ask('document.querySelector("[data-example=image]").click()');
@@ -174,6 +187,7 @@ try {
     return document.getElementById('what').compareDocumentPosition(document.getElementById('squares')) + ' ' + report[0] + ' ' + report.slice(-2, -1);
   })()`);
   check('the sentence stands over the squares, and the findings before the list of all things', first === '4 Findings Assets', first);
+  await across('a result uses the width, too', "...document.querySelectorAll('.field, #clear'), ...document.getElementById('report').shadowRoot.querySelectorAll('table, .tiles')");
 
   const over = await page.ask(`(() => {
     const [squares, tip] = ['squares', 'tip'].map((id) => document.getElementById(id));
@@ -369,18 +383,34 @@ try {
   const full = await page.ask('document.getElementById("part").checkVisibility() && document.getElementById("part").textContent');
   check('and the page says that files are left', /ended before the last file/.test(full), full);
 
-  // The room beside the squares belongs to none of them.
-  await page.choose(`choose(Array.from({ length: 60 }, (_, at) => new File(['ssl_protocols TLSv1;'], at + '.conf')));`);
-  await page.says('sixty files are scanned', /^60 files read\.\nAll of them have cryptography/);
+  // Each file has its square and its text, up to the edge of the field, and its
+  // square in the picture.
+  await page.choose(`choose(Array.from({ length: 200 }, (_, at) => new File(['ssl_protocols TLSv1;'], at + '.conf')));`);
+  await page.says('two hundred files are scanned', /^200 files read\.\nAll of them have cryptography/);
   const told = await page.ask(`(() => {
     const squares = document.getElementById('squares');
-    const { left, right, top } = squares.getBoundingClientRect();
-    return [left + 3, right - 1].map((clientX) => {
-      squares.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: top + 3, pointerType: 'mouse' }));
-      return document.getElementById('tip').hidden ? 'nothing' : 'a text';
-    }).join(', ');
+    const { left, right, top, bottom } = squares.getBoundingClientRect();
+    const over = (clientX, clientY) => {
+      squares.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY, pointerType: 'mouse' }));
+      return document.querySelector('#tip:not([hidden]) b')?.textContent;
+    };
+    const names = new Set();
+    for (let y = top + 1; y < bottom; y += 2) for (let x = left + 1; x < right; x += 2) names.add(over(x, y));
+    return [...names].join(' ');
   })()`);
-  check('a text is shown over a square, and not beside it', told === 'a text, nothing', told);
+  const names = Array.from({ length: 200 }, (_, at) => `${at}.conf`).sort().join(' ');
+  check('each square has the text of its file', told.trim() === names, told);
+  const pictured = await page.ask(`new Promise((good) => {
+    let drawn = 0;
+    const pen = CanvasRenderingContext2D.prototype;
+    const fill = pen.fillRect;
+    pen.fillRect = function (...where) { drawn += this.fillStyle === '#fa6400'; return fill.call(this, ...where); };
+    const make = URL.createObjectURL;
+    HTMLAnchorElement.prototype.click = () => {};
+    URL.createObjectURL = (blob) => { pen.fillRect = fill; URL.createObjectURL = make; good(drawn); return make.call(URL, blob); };
+    document.getElementById('picture').click();
+  })`);
+  check('and the picture has all of them', pictured === 201, `${pictured}, with the one that says what the colour is`);
 
   // When the scanner stops while a result is saved, the result is gone, too.
   await page.askScanner('found = { write() { throw new Error("no room"); }, free() {} }; 0');
