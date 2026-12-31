@@ -1,6 +1,6 @@
 # The ranking of 26 open-source CBOM scanners
 
-A CBOM scanner lists the cryptography in a system. Here are 26 open-source scanners with points in ten aspects. The other tools ran on 22 December 2026, qnsqy-cbom on 25 December and qshift on 30 December, all on the same files.
+A CBOM scanner lists the cryptography in a system. Here are 26 open-source scanners with points in ten aspects. The other tools ran on 22 December 2026, qnsqy-cbom on 25 December and qshift on 31 December, all on the same files.
 
 **We make one of the 26: qnsqy-cbom.** Two of the ten aspects use our own files. The column "Without our own files" gives the total without these two. The raw numbers are in [ranking.csv](ranking.csv).
 
@@ -24,7 +24,7 @@ Every aspect gives 0 to 10 points. The total is the average, on a scale of 100. 
 | 1 | **[qnsqy-cbom](https://github.com/quantumsequrity/qnsqy-cbom)** | 0.1.0 | **80.4** | 76.2 | 9.7 | 9.7 | 6.3 | 10 | 8.0 | 10 | 10 | 10 | 6.7 | 0 |
 | 2 | [cdxgen](https://github.com/cdxgen/cdxgen) | 13.11.0 | **73.1** | 85.7 | 2.0 | 2.6 | 4.1 | 10 | 7.5 | 10 | 7.0 | 10 | 10 | 10 |
 | 3 | [CryptoScan (CSNP)](https://github.com/csnp/cryptoscan) | 1.5.0 | **69.6** | 76.2 | 5.5 | 3.1 | 3.6 | 10 | 4.0 | 10 | 10 | 10 | 10 | 3.4 |
-| 4 | [qshift](https://github.com/qshiftlabs/qshift) | 0.2.69 | **68.0** | 78.1 | 2.9 | 2.6 | 5.4 | 10 | 7.0 | 10 | 10 | 10 | 10 | 0.1 |
+| 4 | [qshift](https://github.com/qshiftlabs/qshift) | 0.2.70 | **69.2** | 79.3 | 2.9 | 2.8 | 6.4 | 10 | 7.0 | 10 | 10 | 10 | 10 | 0.1 |
 | 5 | [keycensus](https://github.com/FlavioImbertDomingos/keycensus) | 22 December | **64.9** | 77.7 | 1.2 | 1.5 | 4.9 | 7.5 | 8.5 | 10 | 10 | 10 | 10 | 1.3 |
 | 6 | [OQS Scanner](https://github.com/jimbo111/open-quantum-secure) | 2.2.1 | **64.7** | 75.0 | 2.6 | 2.0 | 5.2 | 5.8 | 7.0 | 10 | 10 | 10 | 10 | 2.0 |
 | 7 | [Q-Shield](https://github.com/lamin-16/q-shield) | 0.18.0 | **62.7** | 71.1 | 3.2 | 2.6 | 1.6 | 10 | 4.5 | 10 | 10 | 10 | 10 | 0.8 |
@@ -50,7 +50,7 @@ Every aspect gives 0 to 10 points. The total is the average, on a scale of 100. 
 
 ## Without our own files
 
-"Old files" and "Right old name" use our own collection of files, and we built qnsqy-cbom with it. With the other eight aspects alone, the order begins like this: 1. cdxgen with 85.7; 2. qshift with 78.1; 3. keycensus with 77.7; 4. qnsqy-cbom and CryptoScan (CSNP) with 76.2 each; 6. OQS Scanner with 75.0. The column "Without our own files" has this number for every tool.
+"Old files" and "Right old name" use our own collection of files, and we built qnsqy-cbom with it. With the other eight aspects alone, the order begins like this: 1. cdxgen with 85.7; 2. qshift with 79.3; 3. keycensus with 77.7; 4. qnsqy-cbom and CryptoScan (CSNP) with 76.2 each; 6. OQS Scanner with 75.0. The column "Without our own files" has this number for every tool.
 
 ## How the points are made
 
@@ -70,7 +70,7 @@ Every aspect gives 0 to 10 points. The total is the average, on a scale of 100. 
 ## Good to know
 
 * **Look at the column that you need.** A total is only an average. A tool that is made for container images gets few points here for source code, and is still the right tool for images.
-* **The versions.** The table names the version that we ran, or the day of the code when a project has no version. Several projects have released a newer one since 22 December, for example cdxgen 13.12.0 and CBOM Lens 1.2.0. The facts on languages, kinds of input, systems and set-up are from the pages and the code of each project on 25 December 2026, for qshift on 30 December.
+* **The versions.** The table names the version that we ran, or the day of the code when a project has no version. Several projects have released a newer one since 22 December, for example cdxgen 13.12.0 and CBOM Lens 1.2.0. The facts on languages, kinds of input, systems and set-up are from the pages and the code of each project on 25 December 2026, for qshift on 31 December.
 * **qnsqy-cbom** 0.1.0 was a program for Linux only. Since version 1.1.0 of 29 December 2026 there are programs for Linux, macOS and Windows. The points in the table are still those of 0.1.0.
 * **No network.** Every tool ran with its normal settings in a closed container. What it can do with live servers or clouds counts only under "Kinds of input", from the pages of its project.
 * **OQS Scanner:** its ready program needs ast-grep beside it for source code. Its container image has ast-grep inside.
