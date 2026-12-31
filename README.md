@@ -47,7 +47,7 @@ It is one program. It works fully offline and needs no account, no server and no
 | follow a recipe: a server, a container image, a pipeline, an audit | [docs/GUIDE.md](docs/GUIDE.md) |
 | connect an AI agent | [docs/AI-AGENTS.md](docs/AI-AGENTS.md) |
 | compare it with other CBOM tools | [docs/COMPARISON.md](docs/COMPARISON.md) |
-| see the points of 25 open-source CBOM scanners in ten aspects | [docs/RANKING.md](docs/RANKING.md) |
+| see the points of 26 open-source CBOM scanners in ten aspects | [docs/RANKING.md](docs/RANKING.md) |
 | see the cryptography inside more than 100 well-known open-source projects | [cbom-examples](https://github.com/quantumsequrity/cbom-examples) |
 | see which open-source projects it has already helped, and how | [the list with a link to each](https://quantumsequrity.github.io/qnsqy-cbom/#helped) |
 
@@ -80,7 +80,7 @@ What a CBOM tool answers decides what gets repaired. These are three of nine cas
 | A web server that is set to the post-quantum key exchange X25519MLKEM768 | No post-quantum algorithm is set | X25519MLKEM768, with the file and the line |
 | A folder with RSA keys of 512 bits | No quantum-vulnerable cryptography found | Critical: a 512-bit RSA key can be broken today |
 
-[docs/COMPARISON.md](docs/COMPARISON.md) shows all nine, five of them as small files that you can copy and try, and lists 25 other open-source tools and 23 closed-source products. [docs/RANKING.md](docs/RANKING.md) gives 25 open-source scanners points in ten aspects, with the raw numbers.
+[docs/COMPARISON.md](docs/COMPARISON.md) shows all nine, five of them as small files that you can copy and try, and lists 26 other open-source tools and 23 closed-source products. [docs/RANKING.md](docs/RANKING.md) gives 26 open-source scanners points in ten aspects, with the raw numbers.
 
 ## Install
 
@@ -348,7 +348,7 @@ qnsqy-cbom shows where to migrate. To protect your data itself with post-quantum
 | [docs/GUIDE.md](docs/GUIDE.md) | Recipes: the command, and what comes out |
 | [docs/AI-AGENTS.md](docs/AI-AGENTS.md) | How AI agents use the tool |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | Files on which other CBOM tools and this one gave different answers, and the lists of these tools |
-| [docs/RANKING.md](docs/RANKING.md) | 25 open-source CBOM scanners with their points in ten aspects, and how the points are made |
+| [docs/RANKING.md](docs/RANKING.md) | 26 open-source CBOM scanners with their points in ten aspects, and how the points are made |
 | [docs/PIPELINES.md](docs/PIPELINES.md) | GitHub, GitLab, Jenkins and a plain shell |
 | [docs/OUTPUT.md](docs/OUTPUT.md) | Every property and field, for programmers |
 | [docs/STANDARDS.md](docs/STANDARDS.md) | The standard behind each statement |

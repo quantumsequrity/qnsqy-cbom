@@ -1,10 +1,10 @@
-# The ranking of 25 open-source CBOM scanners
+# The ranking of 26 open-source CBOM scanners
 
-A CBOM scanner lists the cryptography in a system. Here are 25 open-source scanners with points in ten aspects. The other tools ran on 22 December 2026, qnsqy-cbom on 25 December 2026, all on the same files.
+A CBOM scanner lists the cryptography in a system. Here are 26 open-source scanners with points in ten aspects. The other tools ran on 22 December 2026, qnsqy-cbom on 25 December and qshift on 30 December, all on the same files.
 
-**We make one of the 25: qnsqy-cbom.** Two of the ten aspects use our own files. The column "Without our own files" gives the total without these two. The raw numbers are in [ranking.csv](ranking.csv).
+**We make one of the 26: qnsqy-cbom.** Two of the ten aspects use our own files. The column "Without our own files" gives the total without these two. The raw numbers are in [ranking.csv](ranking.csv).
 
-![The 25 scanners in the order of their total, each with a bar. The table below has the same numbers and the points of each aspect.](images/ranking.png)
+![The 26 scanners in the order of their total, each with a bar. The table below has the same numbers and the points of each aspect.](images/ranking.png)
 
 **Contents**
 
@@ -24,32 +24,33 @@ Every aspect gives 0 to 10 points. The total is the average, on a scale of 100. 
 | 1 | **[qnsqy-cbom](https://github.com/quantumsequrity/qnsqy-cbom)** | 0.1.0 | **80.4** | 76.2 | 9.7 | 9.7 | 6.3 | 10 | 8.0 | 10 | 10 | 10 | 6.7 | 0 |
 | 2 | [cdxgen](https://github.com/cdxgen/cdxgen) | 13.11.0 | **73.1** | 85.7 | 2.0 | 2.6 | 4.1 | 10 | 7.5 | 10 | 7.0 | 10 | 10 | 10 |
 | 3 | [CryptoScan (CSNP)](https://github.com/csnp/cryptoscan) | 1.5.0 | **69.6** | 76.2 | 5.5 | 3.1 | 3.6 | 10 | 4.0 | 10 | 10 | 10 | 10 | 3.4 |
-| 4 | [keycensus](https://github.com/FlavioImbertDomingos/keycensus) | 22 December | **64.9** | 77.7 | 1.2 | 1.5 | 4.9 | 7.5 | 8.5 | 10 | 10 | 10 | 10 | 1.3 |
-| 5 | [OQS Scanner](https://github.com/jimbo111/open-quantum-secure) | 2.2.1 | **64.7** | 75.0 | 2.6 | 2.0 | 5.2 | 5.8 | 7.0 | 10 | 10 | 10 | 10 | 2.0 |
-| 6 | [Q-Shield](https://github.com/lamin-16/q-shield) | 0.18.0 | **62.7** | 71.1 | 3.2 | 2.6 | 1.6 | 10 | 4.5 | 10 | 10 | 10 | 10 | 0.8 |
-| 7 | [pqaudit](https://github.com/techwithshadab/pqaudit) | 22 December | **62.5** | 73.2 | 1.9 | 2.0 | 0.6 | 10 | 8.5 | 10 | 10 | 10 | 8.0 | 1.4 |
-| 8 | [KVANT Scanner](https://github.com/ferlosec/kvant-scanner) | 0.1.0 | **61.3** | 71.7 | 2.1 | 1.8 | 6.5 | 8.3 | 8.0 | 10 | 10 | 5.0 | 8.0 | 1.6 |
-| 9 | [CBOMkit](https://github.com/cbomkit/cbomkit) | 3.0.0-beta.3 | **61.1** | 69.1 | 2.0 | 3.9 | 7.9 | 2.5 | 3.5 | 10 | 10 | 5.0 | 10 | 6.3 |
-| 10 | [QuantumPatch](https://github.com/Abbas-coding/quantumpatch) | 22 December | **56.3** | 60.5 | 2.3 |  | 1.0 | 7.5 | 5.5 | 5.0 | 10 | 10 | 8.0 | 1.4 |
-| 11 | [Torvon](https://github.com/TorvonHQ/torvon) | 0.1.3 | **54.2** | 67.6 | 0.2 | 0 | 7.8 | 2.5 | 3.5 | 10 | 10 | 10 | 8.3 | 2.0 |
-| 12 | [QuantumSafe](https://github.com/Danny-397/Quantum-Safe-Scan) | 0.4.9 | **54.1** | 67.3 | 0.3 | 0 | 2.2 | 9.2 | 3.0 | 10 | 10 | 10 | 8.0 | 1.5 |
-| 13 | [bangaaman/cbom](https://github.com/bangaaman/cbom) | 22 December | **52.1** | 62.4 | 2.2 | 0 | 4.0 | 10 | 2.0 | 10 | 10 | 5.0 | 8.0 | 0.9 |
-| 14 | [ECDAT](https://github.com/jayakumar-hacker/ECDAT) | 22 December | **50.0** | 57.5 | 2.7 | 1.3 | 6.4 | 5.8 | 5.5 | 0 | 10 | 10 | 8.0 | 0.3 |
-| 15 | [pqblocks-scan](https://github.com/PQBlocks/cbom-scanner) | 0.1.0 | **47.5** | 59.2 | 0.2 | 0 | 1.7 | 5.0 | 2.0 | 10 | 10 | 10 | 8.0 | 0.7 |
-| 16 | [Rot8](https://github.com/ini8labs/rot8) | 0.1.0 | **45.7** | 52.7 | 2.0 | 1.5 | 0.5 | 6.7 | 5.0 | 0 | 10 | 10 | 9.2 | 0.8 |
-| 17 | [crypscan (Link2Trust)](https://github.com/Link2Trust/crypscan) | 22 December | **44.1** | 53.9 | 0.7 | 0.3 | 1.8 | 10 | 2.0 | 10 | 10 | 0 | 8.0 | 1.4 |
-| 18 | [CBOM Lens](https://github.com/OmniTrustILM/cbom-lens) | 1.1.1 | **40.9** | 48.7 | 0.9 | 1.0 | 0 | 0 | 6.0 | 10 | 10 | 0 | 10 | 2.9 |
-| 19 | [DanielQue06/cryptoscan](https://github.com/DanielQue06/cryptoscan) | 22 December | **40.8** | 51.0 | 0 | 0 | 0 | 0.8 | 1.5 | 10 | 10 | 10 | 8.0 | 0.5 |
-| 20 | [munnamihir/cryptoscan](https://github.com/munnamihir/cryptoscan) | 22 December | **40.0** | 47.6 | 1.2 | 0.8 | 2.6 | 5.0 | 2.0 | 0 | 10 | 10 | 8.0 | 0.5 |
-| 21 | [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia) | 1.3.0 | **39.4** | 45.2 | 1.5 | 1.8 | 0 | 0 | 3.0 | 10 | 10 | 0 | 8.0 | 5.2 |
-| 21 | [CipherFlag](https://github.com/net4n6-dev/cipherflag) | 2.3.1 | **39.4** | 41.9 | 2.1 |  |  | 2.5 | 6.0 | 10 | 0 | 5.0 | 4.3 | 1.5 |
-| 23 | [CBOMkit-action](https://github.com/cbomkit/cbomkit-action) | 2.4.0 | **38.4** | 47.8 | 0.1 | 0 | 7.9 | 2.5 | 1.0 | 10 | 10 | 0 | 2.7 | 4.2 |
-| 24 | [CBOM Generator](https://github.com/CipherIQ/cbom-generator) | 1.9.4 | **37.3** | 43.1 | 0.7 | 2.0 | 0 | 0 | 5.0 | 0 | 10 | 10 | 6.7 | 2.8 |
-| 25 | [pq-readiness-scanner](https://github.com/ranajahanzaib/post-quantum-readiness-scanner) | 22 December | **36.9** | 46.1 | 0 | 0 | 0 | 0.8 | 2.0 | 5.0 | 10 | 10 | 8.0 | 1.0 |
+| 4 | [qshift](https://github.com/qshiftlabs/qshift) | 0.2.69 | **68.0** | 78.1 | 2.9 | 2.6 | 5.4 | 10 | 7.0 | 10 | 10 | 10 | 10 | 0.1 |
+| 5 | [keycensus](https://github.com/FlavioImbertDomingos/keycensus) | 22 December | **64.9** | 77.7 | 1.2 | 1.5 | 4.9 | 7.5 | 8.5 | 10 | 10 | 10 | 10 | 1.3 |
+| 6 | [OQS Scanner](https://github.com/jimbo111/open-quantum-secure) | 2.2.1 | **64.7** | 75.0 | 2.6 | 2.0 | 5.2 | 5.8 | 7.0 | 10 | 10 | 10 | 10 | 2.0 |
+| 7 | [Q-Shield](https://github.com/lamin-16/q-shield) | 0.18.0 | **62.7** | 71.1 | 3.2 | 2.6 | 1.6 | 10 | 4.5 | 10 | 10 | 10 | 10 | 0.8 |
+| 8 | [pqaudit](https://github.com/techwithshadab/pqaudit) | 22 December | **62.5** | 73.2 | 1.9 | 2.0 | 0.6 | 10 | 8.5 | 10 | 10 | 10 | 8.0 | 1.4 |
+| 9 | [KVANT Scanner](https://github.com/ferlosec/kvant-scanner) | 0.1.0 | **61.3** | 71.7 | 2.1 | 1.8 | 6.5 | 8.3 | 8.0 | 10 | 10 | 5.0 | 8.0 | 1.6 |
+| 10 | [CBOMkit](https://github.com/cbomkit/cbomkit) | 3.0.0-beta.3 | **61.1** | 69.1 | 2.0 | 3.9 | 7.9 | 2.5 | 3.5 | 10 | 10 | 5.0 | 10 | 6.3 |
+| 11 | [QuantumPatch](https://github.com/Abbas-coding/quantumpatch) | 22 December | **56.3** | 60.5 | 2.3 |  | 1.0 | 7.5 | 5.5 | 5.0 | 10 | 10 | 8.0 | 1.4 |
+| 12 | [Torvon](https://github.com/TorvonHQ/torvon) | 0.1.3 | **54.2** | 67.6 | 0.2 | 0 | 7.8 | 2.5 | 3.5 | 10 | 10 | 10 | 8.3 | 2.0 |
+| 13 | [QuantumSafe](https://github.com/Danny-397/Quantum-Safe-Scan) | 0.4.9 | **54.1** | 67.3 | 0.3 | 0 | 2.2 | 9.2 | 3.0 | 10 | 10 | 10 | 8.0 | 1.5 |
+| 14 | [bangaaman/cbom](https://github.com/bangaaman/cbom) | 22 December | **52.1** | 62.4 | 2.2 | 0 | 4.0 | 10 | 2.0 | 10 | 10 | 5.0 | 8.0 | 0.9 |
+| 15 | [ECDAT](https://github.com/jayakumar-hacker/ECDAT) | 22 December | **50.0** | 57.5 | 2.7 | 1.3 | 6.4 | 5.8 | 5.5 | 0 | 10 | 10 | 8.0 | 0.3 |
+| 16 | [pqblocks-scan](https://github.com/PQBlocks/cbom-scanner) | 0.1.0 | **47.5** | 59.2 | 0.2 | 0 | 1.7 | 5.0 | 2.0 | 10 | 10 | 10 | 8.0 | 0.7 |
+| 17 | [Rot8](https://github.com/ini8labs/rot8) | 0.1.0 | **45.7** | 52.7 | 2.0 | 1.5 | 0.5 | 6.7 | 5.0 | 0 | 10 | 10 | 9.2 | 0.8 |
+| 18 | [crypscan (Link2Trust)](https://github.com/Link2Trust/crypscan) | 22 December | **44.1** | 53.9 | 0.7 | 0.3 | 1.8 | 10 | 2.0 | 10 | 10 | 0 | 8.0 | 1.4 |
+| 19 | [CBOM Lens](https://github.com/OmniTrustILM/cbom-lens) | 1.1.1 | **40.9** | 48.7 | 0.9 | 1.0 | 0 | 0 | 6.0 | 10 | 10 | 0 | 10 | 2.9 |
+| 20 | [DanielQue06/cryptoscan](https://github.com/DanielQue06/cryptoscan) | 22 December | **40.8** | 51.0 | 0 | 0 | 0 | 0.8 | 1.5 | 10 | 10 | 10 | 8.0 | 0.5 |
+| 21 | [munnamihir/cryptoscan](https://github.com/munnamihir/cryptoscan) | 22 December | **40.0** | 47.6 | 1.2 | 0.8 | 2.6 | 5.0 | 2.0 | 0 | 10 | 10 | 8.0 | 0.5 |
+| 22 | [CBOMkit-theia](https://github.com/cbomkit/cbomkit-theia) | 1.3.0 | **39.4** | 45.2 | 1.5 | 1.8 | 0 | 0 | 3.0 | 10 | 10 | 0 | 8.0 | 5.2 |
+| 22 | [CipherFlag](https://github.com/net4n6-dev/cipherflag) | 2.3.1 | **39.4** | 41.9 | 2.1 |  |  | 2.5 | 6.0 | 10 | 0 | 5.0 | 4.3 | 1.5 |
+| 24 | [CBOMkit-action](https://github.com/cbomkit/cbomkit-action) | 2.4.0 | **38.4** | 47.8 | 0.1 | 0 | 7.9 | 2.5 | 1.0 | 10 | 10 | 0 | 2.7 | 4.2 |
+| 25 | [CBOM Generator](https://github.com/CipherIQ/cbom-generator) | 1.9.4 | **37.3** | 43.1 | 0.7 | 2.0 | 0 | 0 | 5.0 | 0 | 10 | 10 | 6.7 | 2.8 |
+| 26 | [pq-readiness-scanner](https://github.com/ranajahanzaib/post-quantum-readiness-scanner) | 22 December | **36.9** | 46.1 | 0 | 0 | 0 | 0.8 | 2.0 | 5.0 | 10 | 10 | 8.0 | 1.0 |
 
 ## Without our own files
 
-"Old files" and "Right old name" use our own collection of files, and we built qnsqy-cbom with it. With the other eight aspects alone, the order begins like this: 1. cdxgen with 85.7; 2. keycensus with 77.7; 3. qnsqy-cbom and CryptoScan (CSNP) with 76.2 each; 5. OQS Scanner with 75.0; 6. pqaudit with 73.2. The column "Without our own files" has this number for every tool.
+"Old files" and "Right old name" use our own collection of files, and we built qnsqy-cbom with it. With the other eight aspects alone, the order begins like this: 1. cdxgen with 85.7; 2. qshift with 78.1; 3. keycensus with 77.7; 4. qnsqy-cbom and CryptoScan (CSNP) with 76.2 each; 6. OQS Scanner with 75.0. The column "Without our own files" has this number for every tool.
 
 ## How the points are made
 
@@ -69,7 +70,8 @@ Every aspect gives 0 to 10 points. The total is the average, on a scale of 100. 
 ## Good to know
 
 * **Look at the column that you need.** A total is only an average. A tool that is made for container images gets few points here for source code, and is still the right tool for images.
-* **The versions.** The table names the version that we ran, or the day of the code when a project has no version. Several projects have released a newer one since 22 December, for example cdxgen 13.12.0 and CBOM Lens 1.2.0. The facts on languages, kinds of input, systems and set-up are from the pages and the code of each project on 25 December 2026.
+* **The versions.** The table names the version that we ran, or the day of the code when a project has no version. Several projects have released a newer one since 22 December, for example cdxgen 13.12.0 and CBOM Lens 1.2.0. The facts on languages, kinds of input, systems and set-up are from the pages and the code of each project on 25 December 2026, for qshift on 30 December.
+* **qnsqy-cbom** 0.1.0 was a program for Linux only. Since version 1.1.0 of 29 December 2026 there are programs for Linux, macOS and Windows. The points in the table are still those of 0.1.0.
 * **No network.** Every tool ran with its normal settings in a closed container. What it can do with live servers or clouds counts only under "Kinds of input", from the pages of its project.
 * **OQS Scanner:** its ready program needs ast-grep beside it for source code. Its container image has ast-grep inside.
 * **CipherFlag** gives a list without file names. We counted its 35 entries as 35 files. "Right old name" and "Java code" are left out of its average.

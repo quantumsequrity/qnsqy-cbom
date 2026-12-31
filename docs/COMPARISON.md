@@ -1,6 +1,6 @@
 # qnsqy-cbom and other CBOM tools
 
-This page shows files on which other tools and qnsqy-cbom gave different answers. Behind them are two lists: 25 other open-source tools and 23 closed-source products.
+This page shows files on which other tools and qnsqy-cbom gave different answers. Behind them are two lists: 26 other open-source tools and 23 closed-source products.
 
 **Contents**
 
@@ -36,7 +36,7 @@ On 22 and 25 December 2026 we gave the same files to open-source tools of this k
 
 The wrong answers come from several different tools. We are writing to their makers, so this page does not name them.
 
-**Old systems.** We also gave 163 files from old systems to 25 open-source scanners: Java and Windows key stores, PuTTY and PGP keys, password files, settings of mail servers, VPNs and routers, programs in COBOL and classic Visual Basic. The scanner with the most hits named 90 of the files, the next one 58. qnsqy-cbom names 158. Some of those scanners are made for source code or for container images only, and that is the point: an old system needs one tool that reads all of it.
+**Old systems.** We also gave 163 files from old systems to 26 open-source scanners: Java and Windows key stores, PuTTY and PGP keys, password files, settings of mail servers, VPNs and routers, programs in COBOL and classic Visual Basic. The scanner with the most hits named 90 of the files, the next one 58. qnsqy-cbom names 158. Some of those scanners are made for source code or for container images only, and that is the point: an old system needs one tool that reads all of it.
 
 **The document itself.** Five of the scanners wrote a CycloneDX document that the official schema refuses. qnsqy-cbom checks every CycloneDX, SPDX and SARIF document against the official schema before it writes the file.
 
@@ -196,7 +196,7 @@ No quantum computer is needed to attack these.
 
 ## Open-source tools
 
-The points of 25 scanners in ten aspects are in [RANKING.md](RANKING.md). In this list qnsqy-cbom stands first, so that you can compare. The others follow in alphabetical order, with facts from the public pages of each project, read on 25 December 2026. "Live servers" means that the tool connects to a server and looks at what it answers.
+The points of 26 scanners in ten aspects are in [RANKING.md](RANKING.md). In this list qnsqy-cbom stands first, so that you can compare. The others follow in alphabetical order, with facts from the public pages of each project, read on 25 December 2026, for qshift on 30 December. "Live servers" means that the tool connects to a server and looks at what it answers.
 
 | Tool | What it reads | What it writes | What it needs | Licence |
 |---|---|---|---|---|
@@ -221,6 +221,7 @@ The points of 25 scanners in ten aspects are in [RANKING.md](RANKING.md). In thi
 | [Q-Shield](https://github.com/lamin-16/q-shield) | Source code, settings, certificates, SSH keys, tokens (JWT), live TLS servers | CBOM, SARIF, HTML, JSON | One program, Go to build it | Apache-2.0 |
 | [qrp-mcp](https://github.com/StanimirTenev/qrp-mcp) | Source code, settings, signing commands of pipelines | CycloneDX 1.6, SARIF | Python; a command, or a server for AI agents | Apache-2.0 |
 | [qScan](https://github.com/quantakrypto/pqc-tools) (quantakrypto) | Source code in 14 languages, keys, certificates, settings of TLS and SSH, package files | CycloneDX 1.6, SARIF, JSON, OpenVEX | Node.js 20 or newer | Apache-2.0 |
+| [qshift](https://github.com/qshiftlabs/qshift) (QShift Labs) | Source code in 17 languages; settings of servers, VPNs, Kubernetes and Terraform; package files; certificates and keys; saved container images; live servers (TLS, SSH, QUIC), also of mail and databases; access logs of web servers | CycloneDX 1.6 and 1.7, SARIF, HTML, JSON, Markdown | One program for Linux, macOS or Windows | Apache-2.0 |
 | [QuantumPatch](https://github.com/Abbas-coding/quantumpatch) | Source code, settings of nginx, Terraform and Kubernetes, keys, certificates, package files, live TLS servers | CycloneDX 1.6, SARIF | Python 3.11 or newer; Docker with Compose for its web application | Apache-2.0 and AGPL-3.0 |
 | [QuantumSafe](https://github.com/Danny-397/Quantum-Safe-Scan) | Source code in eleven languages, package files, live TLS and SSH servers | CycloneDX 1.6, SARIF, HTML, JSON | Python 3.9 or newer | MIT |
 | [Rot8](https://github.com/ini8labs/rot8) (INI8 Labs) | Repositories: certificates, keys, settings of nginx and SSH, source code in eight languages; container images; live servers | CycloneDX 1.6, HTML, JSON | One program; CBOMkit-theia for images | Apache-2.0 |
