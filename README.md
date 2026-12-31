@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+<h3 align="center">Open source for Linux, macOS and Windows</h3>
+
 <div align="center">
 
 **Find out where classical cryptography is being used in your systems, and what to use instead.**
@@ -46,6 +48,8 @@ It is one program. It works fully offline and needs no account, no server and no
 | connect an AI agent | [docs/AI-AGENTS.md](docs/AI-AGENTS.md) |
 | compare it with other CBOM tools | [docs/COMPARISON.md](docs/COMPARISON.md) |
 | see the points of 25 open-source CBOM scanners in ten aspects | [docs/RANKING.md](docs/RANKING.md) |
+| see the cryptography inside more than 100 well-known open-source projects | [cbom-examples](https://github.com/quantumsequrity/cbom-examples) |
+| see which open-source projects it has already helped, and how | [the list with a link to each](https://quantumsequrity.github.io/qnsqy-cbom/#helped) |
 
 ## Why the migration matters
 
