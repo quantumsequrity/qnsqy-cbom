@@ -137,6 +137,30 @@ fn gather(list: Option<&Value>, depth: usize, out: &mut Vec<Value>) {
     }
 }
 
+/// Whether a list of components or a list inside it has a cryptographic asset.
+/// What lies too deep to be looked at counts as one.
+fn has_an_asset(list: &[Value], depth: usize) -> bool {
+    depth > MAX_NESTING
+        || list.iter().any(|component| {
+            let inside = component.get("components").and_then(Value::as_array);
+            is_asset(component) || inside.is_some_and(|list| has_an_asset(list, depth + 1))
+        })
+}
+
+/// This tool among those that a document names as its makers.
+fn own_tool(doc: &Value) -> Option<&Value> {
+    let tools = doc.pointer("/metadata/tools/components")?.as_array()?;
+    let own = |tool: &&Value| tool.get("name").and_then(Value::as_str) == Some(crate::TOOL_NAME);
+    tools.iter().find(own)
+}
+
+/// Whether a document is a list of this tool that holds no cryptographic
+/// asset, as a scan writes it that found none.
+fn is_empty_list(doc: &Value) -> bool {
+    let components = doc.get("components").and_then(Value::as_array);
+    own_tool(doc).is_some() && components.is_some_and(|list| !has_an_asset(list, 0))
+}
+
 /// The `bom-ref` of a component.
 #[must_use]
 pub fn bom_ref(component: &Value) -> Option<&str> {
@@ -210,7 +234,7 @@ impl CryptoParts {
     /// # Errors
     ///
     /// When the document is not CycloneDX 1.6 or 1.7, or holds no asset
-    /// written by this tool.
+    /// written by this tool and is no empty list of it.
     pub fn from_document(doc: &Value, what: &str) -> Result<Self> {
         let spec = doc
             .get("specVersion")
@@ -226,7 +250,7 @@ impl CryptoParts {
         }
         let mut components: Vec<Value> = Vec::new();
         gather(doc.get("components"), 0, &mut components);
-        if components.is_empty() {
+        if components.is_empty() && !is_empty_list(doc) {
             return Err(Error::invalid(
                 what,
                 "it holds no cryptographic asset written by this tool. A CBOM of another tool is read \
@@ -309,13 +333,7 @@ impl CryptoParts {
                     .collect()
             })
             .unwrap_or_default();
-        let tool = doc
-            .pointer("/metadata/tools/components")
-            .and_then(Value::as_array)
-            .and_then(|list| {
-                list.iter()
-                    .find(|t| t.get("name").and_then(Value::as_str) == Some(crate::TOOL_NAME))
-            })
+        let tool = own_tool(doc)
             .cloned()
             .unwrap_or_else(|| cyclonedx::tool_component(None));
         let scan_property = |name: &str| {
@@ -513,6 +531,38 @@ mod tests {
         assert!(CryptoParts::from_document(&old, "x").is_err());
         let spdx = serde_json::json!({"spdxVersion": "SPDX-2.3"});
         assert!(CryptoParts::from_document(&spdx, "x").is_err());
+    }
+
+    /// A scan that found nothing wrote a list all the same.
+    #[test]
+    fn an_empty_list_of_this_tool_has_parts() {
+        let nothing = Inventory::new(1);
+        for version in [SpecVersion::V1_6, SpecVersion::V1_7] {
+            let mut doc = cyclonedx::document(
+                &nothing,
+                &CdxOptions {
+                    spec: version,
+                    serial: "urn:uuid:00000000-0000-4000-8000-000000000000".to_string(),
+                    timestamp: "2026-01-01T00:00:00Z".to_string(),
+                    tool_sha256: None,
+                    findings_as_vulnerabilities: true,
+                },
+            );
+            let parts = CryptoParts::from_document(&doc, "x").unwrap();
+            assert_eq!(parts.spec, version);
+            assert!(parts.components.is_empty() && parts.top_level.is_empty());
+            // An asset of somebody else in it: it is no list of this tool.
+            let theirs = json!({ "type": "cryptographic-asset", "bom-ref": "a", "name": "a" });
+            doc["components"] = json!([{ "type": "application", "name": "app",
+                                         "components": [theirs] }]);
+            assert!(CryptoParts::from_document(&doc, "x").is_err());
+            // The name of the tool alone, without its list.
+            doc["components"] = json!("none");
+            assert!(CryptoParts::from_document(&doc, "x").is_err());
+            doc["components"] = json!([]);
+            doc["metadata"]["tools"]["components"][0]["name"] = json!("another");
+            assert!(CryptoParts::from_document(&doc, "x").is_err());
+        }
     }
 
     #[test]

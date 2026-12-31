@@ -514,8 +514,8 @@ pub struct PlanArgs {
     pub migration_years: Option<u16>,
 
     /// The year from which a quantum computer is to be reckoned with in that
-    /// scenario. Default: 2035, the year after which NIST IR 8547 no longer
-    /// allows the algorithms that it would break
+    /// scenario. Default: 2032, the year after which NIST plans to disallow
+    /// RSA and elliptic curves in general
     #[arg(long, value_name = "YEAR", value_parser = clap::value_parser!(u16).range(2000..=2300))]
     pub horizon: Option<u16>,
 
@@ -711,24 +711,185 @@ pub(crate) fn say_left_out(name: &str, secrets: usize) {
     }
 }
 
-/// Read a JSON document named on the command line.
+/// Say that the findings of a CBOM were made again by what holds since NIST
+/// replaced its dates, for a result that is made from it or compared with it.
+pub(crate) fn say_judged_again(name: &str) {
+    eprintln!(
+        "note: {} was judged by what NIST said before 30 December 2026. Its findings were made \
+         again by what holds since that day; the file itself was not changed",
+        crate::error::terminal(name)
+    );
+}
+
+/// What a file that is named on the command line has to be.
+#[derive(Clone, Copy)]
+pub(crate) enum Wanted {
+    Cbom,
+    Sbom,
+    /// One of the two.
+    Either,
+}
+
+/// Read a CBOM named on the command line.
 pub(crate) fn read_json(path: &Path) -> Result<serde_json::Value> {
     read_json_and_sum(path).map(|(document, _)| document)
 }
 
-/// Read a JSON document, and calculate the SHA-256 of its file.
+/// Read a CBOM, and calculate the SHA-256 of its file.
 pub(crate) fn read_json_and_sum(path: &Path) -> Result<(serde_json::Value, String)> {
-    let bytes = fsio::read_document(path, MAX_DOCUMENT_BYTES)?;
+    read_as(path, Wanted::Cbom)
+}
+
+/// Read an SBOM named on the command line, and calculate the SHA-256 of its
+/// file.
+pub(crate) fn read_sbom_and_sum(path: &Path) -> Result<(serde_json::Value, String)> {
+    read_as(path, Wanted::Sbom)
+}
+
+fn read_as(path: &Path, wanted: Wanted) -> Result<(serde_json::Value, String)> {
+    let bytes = read_list(path, wanted)?;
     crate::ingest::check_links(&bytes, &path.display().to_string())?;
-    let document = serde_json::from_slice(&bytes)
-        .map_err(|e| Error::invalid(path.display().to_string(), format!("not valid JSON: {e}")))?;
+    let document = parse_list(path, &bytes, wanted)?;
     Ok((document, crate::parse::hex(&Sha256::digest(&bytes))))
+}
+
+/// Read the file of a CBOM or of an SBOM named on the command line. Who names
+/// the folder itself is told what belongs there.
+pub(crate) fn read_list(path: &Path, wanted: Wanted) -> Result<Vec<u8>> {
+    if path.is_dir() {
+        return Err(Error::Refused(format!(
+            "{} is a folder. {}",
+            path.display(),
+            what_belongs_here(path, wanted)
+        )));
+    }
+    fsio::read_document(path, MAX_DOCUMENT_BYTES)
+}
+
+/// Read the JSON of a CBOM or of an SBOM.
+pub(crate) fn parse_list(path: &Path, bytes: &[u8], wanted: Wanted) -> Result<serde_json::Value> {
+    serde_json::from_slice(bytes).map_err(|e| {
+        let way = match way_on(path, bytes, wanted) {
+            Some(way) => format!(". {way}"),
+            None => String::new(),
+        };
+        Error::invalid(
+            path.display().to_string(),
+            format!("not valid JSON: {e}{way}"),
+        )
+    })
+}
+
+/// The way on for somebody who named a file that is no JSON, by what its
+/// beginning says. `None` when it is JSON with a mistake in it, or empty.
+fn way_on(path: &Path, bytes: &[u8], wanted: Wanted) -> Option<String> {
+    let marks: [&[u8]; 3] = [b"\xff\xfe", b"\xfe\xff", b"\xef\xbb\xbf"];
+    let behind_a_mark = marks.iter().find_map(|mark| bytes.strip_prefix(*mark));
+    // Without its zeros, what is ASCII in UTF-16 can be read like the rest.
+    let start = behind_a_mark.unwrap_or(bytes).iter().take(4096);
+    let start: Vec<u8> = start.copied().filter(|byte| *byte != 0).collect();
+    let start = String::from_utf8_lossy(&start).to_ascii_lowercase();
+    let start = start.trim_start();
+    if start.is_empty() || start.starts_with(['{', '[']) {
+        return behind_a_mark.map(|_| {
+            "The file begins with a byte order mark, which JSON does not have. Windows PowerShell \
+             writes one with >, and --output does not"
+                .to_string()
+        });
+    }
+    let another_form = ["cyclonedx.org/schema/bom", "spdxversion", "spdx.org/rdf"];
+    if matches!(wanted, Wanted::Sbom) || !another_form.iter().any(|name| start.contains(name)) {
+        return Some(what_belongs_here(path, wanted));
+    }
+    Some("CycloneDX and SPDX are read in JSON only".to_string())
+}
+
+/// What the command reads in place of this folder or this file, and for a CBOM
+/// the command that makes one of it.
+fn what_belongs_here(path: &Path, wanted: Wanted) -> String {
+    let reads = match wanted {
+        Wanted::Cbom => "This command reads a CBOM, the file that a scan writes. Make one first",
+        Wanted::Either => "This command checks a CBOM or an SBOM in JSON. To make a CBOM",
+        Wanted::Sbom => {
+            return "The SBOM has to be a file in JSON: CycloneDX 1.4 to 1.7, or SPDX 2.2 or 2.3"
+                .to_string()
+        }
+    };
+    let word = as_a_word(&path.display().to_string(), cfg!(windows));
+    let word = word.unwrap_or_else(|| {
+        let what = if path.is_dir() { "FOLDER" } else { "FILE" };
+        what.to_string()
+    });
+    format!("{reads}: qnsqy-cbom scan {word} --output cbom.json")
+}
+
+/// A path as one word of a command that somebody copies: as it is, or within
+/// double quotes, which the command prompt and PowerShell of Windows and the
+/// shells of Linux and macOS read alike. `None` for a name that one of them
+/// could take for something else even there.
+fn as_a_word(name: &str, windows: bool) -> Option<String> {
+    // On Windows a backslash stands between the folders. Elsewhere a shell
+    // takes it out.
+    let bare = |c: char| c.is_alphanumeric() || "/:._-+~".contains(c) || (windows && c == '\\');
+    let quoted = |c: char| bare(c) || " ()',;=&@#[]{}".contains(c);
+    if name.is_empty() || name.starts_with('-') {
+        return None;
+    }
+    // At the beginning `~` is the folder of the user.
+    if name.chars().all(bare) && !name.starts_with('~') {
+        return Some(name.to_string());
+    }
+    // A backslash before the closing quote would take the quote into the name.
+    let name = if windows {
+        name.trim_end_matches('\\')
+    } else {
+        name
+    };
+    name.chars().all(quoted).then(|| format!("\"{name}\""))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+    /// A normal path stands in the command as it is, also the short form that
+    /// Windows gives a long name. One with spaces stands in quotes, and one
+    /// that a shell could read as something else is not repeated.
+    #[test]
+    fn a_path_is_one_word_of_the_command_that_is_shown() {
+        for (windows, name, word) in [
+            (true, r"C:\Users\me\project", Some(r"C:\Users\me\project")),
+            (
+                true,
+                r"C:\Users\RUNNER~1\AppData\Local\Temp\.tmp29WQTI\tree",
+                Some(r"C:\Users\RUNNER~1\AppData\Local\Temp\.tmp29WQTI\tree"),
+            ),
+            (true, r"\\server\share\app", Some(r"\\server\share\app")),
+            (
+                true,
+                r"C:\Program Files (x86)\Shop",
+                Some(r#""C:\Program Files (x86)\Shop""#),
+            ),
+            (true, "C:\\my shop\\", Some(r#""C:\my shop""#)),
+            (true, r"C:\100%\shop", None),
+            (false, "/srv/app", Some("/srv/app")),
+            (false, "gr\u{f6}\u{df}e.conf", Some("gr\u{f6}\u{df}e.conf")),
+            (false, "/srv/my shop", Some("\"/srv/my shop\"")),
+            (false, "~old", Some("\"~old\"")),
+            (false, r"my\shop", None),
+            (false, "$HOME/shop", None),
+            (false, "a`b`", None),
+            (false, "a\"b", None),
+            (false, "a!b", None),
+            (false, "a\nb", None),
+            (false, "a\u{202e}b", None),
+            (false, "--help", None),
+            (false, "", None),
+        ] {
+            assert_eq!(as_a_word(name, windows).as_deref(), word, "{name:?}");
+        }
+    }
 
     #[test]
     fn a_time_that_cannot_be_written_is_refused() {

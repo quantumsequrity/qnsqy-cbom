@@ -260,6 +260,10 @@ const OURS = `
 :host{display:block;color:var(--ink);font:16px/1.55 var(--text)}
 main{max-width:none;padding:0}
 main>h1,main>.sub{display:none}
+.findings,.assets{table-layout:fixed}
+.findings th:nth-child(2),.assets th:nth-child(2){width:40%}
+.name{width:auto;max-width:none}
+.bars{width:40%}
 h2{font:400 var(--head)/1.2 var(--display);border:0;margin:36px 0 12px;padding:0}
 .tiles{margin:0}
 .tile{border-radius:0;border-width:0 0 0 3px;background:none}

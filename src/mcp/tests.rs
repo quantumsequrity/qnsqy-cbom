@@ -757,6 +757,29 @@ fn a_cbom_is_judged_compared_planned_and_checked() {
     );
     assert_eq!(same["assets"]["new"], 0);
     assert_eq!(same["findings"]["gone"]["total"], 0);
+    assert_eq!(same.get("judged_again"), None);
+    // One of a version before NIST replaced its dates is judged by those of
+    // today first, whichever of the two it is, and the answer says so.
+    cbom(top, "before.json", |json| {
+        json["metadata"]["tools"]["components"][0]["version"] = json!("1.2.0");
+        for component in json["components"].as_array_mut().unwrap() {
+            if let Some(list) = component["properties"].as_array_mut() {
+                for one in list {
+                    let value = one["value"].as_str().unwrap().replace("[high]", "[low]");
+                    one["value"] = json!(value);
+                }
+            }
+        }
+    });
+    for (old, new, which) in [
+        ("before.json", "new.json", "argument old"),
+        ("new.json", "before.json", "argument new"),
+    ] {
+        let compared = client.call("compare_cboms", json!({ "old": old, "new": new }));
+        assert_eq!(compared["findings"]["new"]["total"], 0, "{compared:#}");
+        assert_eq!(compared["findings"]["gone"]["total"], 0, "{compared:#}");
+        assert!(compared["judged_again"].as_str().unwrap().contains(which));
+    }
 
     let valid = client.call("validate_document", json!({ "path": "new.json" }));
     assert_eq!(valid["valid"], true);

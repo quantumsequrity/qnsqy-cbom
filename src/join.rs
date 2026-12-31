@@ -26,7 +26,7 @@ use crate::hybrids::PART_OF;
 use crate::model::inventory::merge_properties;
 use crate::model::Basis;
 use crate::model::LOCKS_A_COPY;
-use crate::output::cyclonedx::{self, PROPERTY_PREFIX};
+use crate::output::cyclonedx::{self, NIST_DATES, NIST_DATES_UP_TO_1_2_0, PROPERTY_PREFIX};
 use crate::output::parts;
 use crate::validate::{self, Schema};
 use serde_json::{json, Map, Value};
@@ -577,6 +577,26 @@ const SEEN: &[&str] = &[
     "mentioned",
 ];
 
+/// Unite what two copies say of the dates of NIST, `nist-transition` and the
+/// name up to version 1.2.0. A document up to that version has only the old
+/// name, with dates that NIST replaced: beside a copy with the new name, or
+/// beside one without dates, they do not hold.
+fn unite_dates(mine: &mut BTreeMap<String, String>, theirs: &mut BTreeMap<String, String>) {
+    let old = mine
+        .remove(NIST_DATES_UP_TO_1_2_0)
+        .zip(theirs.remove(NIST_DATES_UP_TO_1_2_0));
+    let new = mine
+        .remove(NIST_DATES)
+        .or_else(|| theirs.remove(NIST_DATES));
+    theirs.remove(NIST_DATES);
+    if let Some(dates) = new {
+        mine.insert(NIST_DATES.to_string(), dates.clone());
+        mine.insert(NIST_DATES_UP_TO_1_2_0.to_string(), dates);
+    } else if let Some((dates, _)) = old {
+        mine.insert(NIST_DATES_UP_TO_1_2_0.to_string(), dates);
+    }
+}
+
 /// Unite the properties of one asset in two documents. Those of this tool
 /// follow the rules of a scan that finds the asset in two places, so the order
 /// of the documents hides no finding. Of others the first value stays.
@@ -599,6 +619,7 @@ fn unite_properties(held: &mut BTreeMap<String, String>, new: BTreeMap<String, S
             }
         }
     }
+    unite_dates(&mut mine, &mut theirs);
     // How the asset is known goes with the stronger proof.
     let basis = |of: &BTreeMap<String, String>| of.get("basis").and_then(|b| Basis::from_word(b));
     let seen = |of: &BTreeMap<String, String>| {
@@ -795,6 +816,11 @@ fn united(mut copies: Vec<Copy<'_>>, schema: Schema) -> Value {
     };
     for (label, said) in said {
         for (name, value) in said {
+            // Dates that NIST replaced are no second answer, and the dates
+            // of today have the other name as well.
+            if name.strip_prefix(PROPERTY_PREFIX) == Some(NIST_DATES_UP_TO_1_2_0) {
+                continue;
+            }
             let stands = held.get(&name);
             if stands != Some(&value)
                 && !stands.is_some_and(|text| words(&value).is_subset(&words(text)))
@@ -1268,6 +1294,78 @@ fn whole_subject(source: &Source, names: &Names) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `union` says of the dates of one algorithm in several documents,
+    /// each with these properties.
+    fn dates_of(copies: &[&[(&str, &str)]]) -> Vec<(String, String)> {
+        let sources = copies.iter().enumerate().map(|(at, properties)| {
+            let mut document = scanned(None, "cyclonedx", &[("id.pub", &key_line())]);
+            let asset = list_in(document.as_object_mut().unwrap(), "components")
+                .unwrap()
+                .iter_mut()
+                .find(|one| one["bom-ref"] == "crypto/algorithm/ed25519")
+                .unwrap();
+            let all = asset["properties"].as_array_mut().unwrap();
+            all.retain(|one| !name_of(one).contains(":nist-"));
+            for (name, value) in *properties {
+                all.push(json!({ "name": format!("{PROPERTY_PREFIX}{name}"), "value": value }));
+            }
+            source(&format!("{at}.json"), document)
+        });
+        let joined = union(&sources.collect::<Vec<_>>(), TIME).unwrap();
+        let asset = list(&joined, "components")
+            .iter()
+            .find(|one| one["bom-ref"] == "crypto/algorithm/ed25519")
+            .unwrap();
+        list(asset, "properties")
+            .iter()
+            .filter(|one| one.to_string().contains("nist-"))
+            .map(|one| {
+                let value = one["value"].as_str().unwrap().to_string();
+                (name_of(one).replace(PROPERTY_PREFIX, ""), value)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_dates_of_today_count_for_both_names_and_replaced_ones_are_dropped() {
+        let today = "deprecated after 2028; disallowed after 2032 (planned)";
+        let before = "deprecated after 2030; disallowed after 2035";
+        let old: &[(&str, &str)] = &[("nist-ir-8547", before)];
+        let new: &[(&str, &str)] = &[("nist-transition", today), ("nist-ir-8547", today)];
+        let without: &[(&str, &str)] = &[];
+        let sorted = |copies: &[&[(&str, &str)]]| {
+            let mut dates = dates_of(copies);
+            dates.sort();
+            dates
+        };
+        let both = [
+            ("nist-ir-8547".to_string(), today.to_string()),
+            ("nist-transition".to_string(), today.to_string()),
+        ];
+        for copies in [
+            &[old, new] as &[&[(&str, &str)]],
+            &[new, old],
+            &[new, new],
+            &[new, without],
+            &[without, new],
+            &[old, old, new],
+            &[old, without, new],
+            &[new, old, old],
+            &[&[("nist-transition", today)], old],
+        ] {
+            assert_eq!(sorted(copies), both, "{copies:?}");
+        }
+        // Nothing of today is known: the old dates stay as they were said.
+        assert_eq!(
+            sorted(&[old, old]),
+            [("nist-ir-8547".to_string(), before.to_string())]
+        );
+        // An algorithm that has no dates today, such as X25519.
+        assert!(sorted(&[old, without]).is_empty());
+        assert!(sorted(&[without, old, old]).is_empty());
+    }
+
     use crate::output::{render, Format, RenderOptions};
     use crate::scan::{scan, ScanOptions};
 

@@ -398,12 +398,12 @@
         },
         "deprecatedAfter": {
           "type": "integer",
-          "description": "The year after which NIST IR 8547 advises against the algorithm",
+          "description": "The year after which NIST deprecates the algorithm; 2026 says that it is deprecated since 30 December 2026",
           "minimum": 0
         },
         "disallowedAfter": {
           "type": "integer",
-          "description": "The year after which NIST IR 8547 no longer allows it",
+          "description": "The year after which NIST disallows it for new protection; of 2032 NIST says that it is planned",
           "minimum": 0
         },
         "path": {

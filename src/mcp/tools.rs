@@ -245,8 +245,9 @@ static TOOLS: &[Tool] = &[
             takes(
                 "horizon",
                 Kind::Number(2000, 2300, None),
-                "The year from which a quantum computer is reckoned with. Without it: 2035, a date \
-                 of policy (NIST IR 8547), not a forecast.",
+                "The year from which a quantum computer is reckoned with. Without it: 2032, a date \
+                 of policy (NIST plans to disallow RSA and elliptic curves after it), not a \
+                 forecast.",
             ),
             OFFSET,
             LIMIT,
@@ -1020,18 +1021,21 @@ fn compare_cboms(
     arguments: &Arguments,
 ) -> Result<Map<String, Value>, Refusal> {
     let page = arguments.page();
-    let read = |name: &str| {
-        let json = document(&arguments.path(task, name)?)?;
-        let parts = CryptoParts::from_document(&json, "the document").map_err(|e| {
+    let mut old = document(&arguments.path(task, "old")?)?;
+    let mut new = document(&arguments.path(task, "new")?)?;
+    let now = time().ok().and_then(|(time, _)| rfc3339(time));
+    let again = ingest::judge_again_to_compare(&mut old, &mut new, &now.unwrap_or_default());
+    let read = |name: &str, json: &Value| {
+        let parts = CryptoParts::from_document(json, "the document").map_err(|e| {
             Refusal::with(
                 format!("The document in the argument {name} could not be compared."),
                 &e.reason(),
             )
         })?;
-        Ok((Coverage::of_document(&json), parts))
+        Ok((Coverage::of_document(json), parts))
     };
-    let (old_scan, old) = read("old")?;
-    let (new_scan, new) = read("new")?;
+    let (old_scan, old) = read("old", &old)?;
+    let (new_scan, new) = read("new", &new)?;
     if old.spec != new.spec {
         return Err(Refusal::new(
             "The two documents are in different versions of CycloneDX, so they cannot be compared.",
@@ -1088,6 +1092,16 @@ fn compare_cboms(
     if let Some(next) = next {
         put(&mut out, "next_offset", next);
     }
+    for (name, judged_again) in [("old", again.0), ("new", again.1)] {
+        if judged_again {
+            let said = format!(
+                "The document in the argument {name} was judged by what NIST said before 30 \
+                 December 2026. Its findings were made again by what holds since that day, for \
+                 this comparison. The file itself was not changed."
+            );
+            put(&mut out, "judged_again", said);
+        }
+    }
     put(&mut out, "about_the_files", FROM_CBOM);
     put(
         &mut out,
@@ -1129,7 +1143,7 @@ fn scenario(arguments: &Arguments, now: i64) -> Result<Option<Scenario>, Refusal
         start,
         data_years,
         migration_years,
-        horizon: horizon.unwrap_or(plan::YEAR_OF_IR_8547),
+        horizon: horizon.unwrap_or(plan::YEAR_OF_NIST),
         horizon_chosen: horizon.is_some(),
     }))
 }

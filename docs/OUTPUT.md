@@ -151,7 +151,8 @@ Words in capitals stand for something else: N and BITS for a number, SETTING for
 | `quantum` | What a large quantum computer does to it: `vulnerable`, `reduced`, `resistant`, `post-quantum`, `post-quantum-not-nist-standard`, `stateful-hash-based`, `hybrid`, `not-applicable`, `unknown` | `vulnerable` |
 | `fips` | Whether NIST approves the algorithm, by its own lists: `approved`, `conditional`, `legacy-use-only`, `not-approved`, `not-determined`. It says nothing about the program that uses it | `approved` |
 | `fips.basis` | The document behind it, in words | `not on the CMVP approved lists` |
-| `nist-ir-8547` | The years of NIST IR 8547 for a classical public-key algorithm | `deprecated after 2030; disallowed after 2035` |
+| `nist-transition` | The dates that NIST gives a classical public-key algorithm in its Cryptographic Algorithm Transitions of 30 December 2026: `deprecated since 2026-12-30; disallowed after 2027`, `deprecated since 2026-12-30; disallowed after 2032 (planned)` or `deprecated after 2028; disallowed after 2032 (planned)`. Left out where the curve, the size or the group was not read, and for what is disallowed today | `deprecated after 2028; disallowed after 2032 (planned)` |
+| `nist-ir-8547` | The same dates as `nist-transition`. Up to version 1.2.0 this was the only name and held older dates; it stays within version 1 for scripts that read it | `deprecated after 2028; disallowed after 2032 (planned)` |
 | `parts` | The algorithms that an entry still names which was not identified as a whole | `MD5` |
 | `keyBits` | The key size, when the name does not hold it | `4096` |
 | `tagBits` | The length of the authentication tag in bits, when it is not the usual one. It is part of the name too: `AES-128-CCM-64` is AES-128-CCM with a tag of 64 bits, and `AES-128-CCM` has the usual tag of 128 bits or states no other | `64` |
@@ -505,7 +506,7 @@ These stand on the entries of `vulnerabilities`, with `--vulnerabilities`.
 | Property | What it says | Example |
 |---|---|---|
 | `category` | `weak-today`, `harvest-now-decrypt-later`, `protection`, `lifecycle`, `quantum-deadline`, `policy`, `quantum-reduced`, `needs-review`, `post-quantum` | `quantum-deadline` |
-| `source` | The document that the rule rests on | `NIST IR 8547, Tables 2 and 4` |
+| `source` | The document that the rule rests on | `NIST, Cryptographic Algorithm Transitions, 30 December 2026` |
 
 ### Not recognised
 
@@ -557,7 +558,7 @@ SARIF 2.1.0, one result for each finding, with the rule, the file and the line. 
 | `asset` | result | The identifier of the asset in the CBOM |
 | `state` | result | The state of that key or certificate, as in [JSON Lines](#json-lines). Left out where no file states it |
 | `source` | result | The document that the rule rests on |
-| `deprecatedAfter`, `disallowedAfter` | result | The years of NIST IR 8547 |
+| `deprecatedAfter`, `disallowedAfter` | result | The years of NIST, as in [JSON Lines](#json-lines) |
 | `place`, `places` | result | The number of this place, and how many places the finding has. A finding has one result for each place, up to 100, as long as the document has fewer than 25,000 results. A note of the run says how many were left out |
 | `inImage` | result | In a container image: that a later layer removes or replaces the file |
 | `member`, `memberLine` | result | In an archive or image: the file inside, and its line. SARIF can only point at the outer file |
@@ -671,8 +672,8 @@ quantum/harvest-now-decrypt-later  etc/nginx/nginx.conf:10
 | `source` | text | The document that the rule rests on |
 | `state` | text | The `state` of that asset. Left out where no file states it |
 | `cwe` | number | The number in the Common Weakness Enumeration, where there is one |
-| `deprecatedAfter` | number | The year after which NIST IR 8547 advises against the algorithm. Left out when there is none |
-| `disallowedAfter` | number | The year after which NIST IR 8547 no longer allows it. Left out when there is none |
+| `deprecatedAfter` | number | The year after which NIST deprecates the algorithm. `2026` says that it is deprecated since 30 December 2026. Left out when there is none, and when the finding names several cases |
+| `disallowedAfter` | number | The year after which NIST disallows it for new protection; of `2032` NIST says that it is planned. When a finding is about several algorithms, both years belong to the one with the earliest year. Left out when there is none, and for what is disallowed today |
 | `path` | text | The path, inside archives with `!/`. Left out when there is none |
 | `line` | number | The line, where there is one |
 | `places` | number | How many places it is about, when there are more than one. They are all or some of those of the asset: a finding that holds in one of three files names that file |
@@ -734,7 +735,7 @@ quantum/harvest-now-decrypt-later  etc/nginx/nginx.conf:10
 | `scenario.dataYears` | number | How many years data has to stay secret |
 | `scenario.migrationYears` | number | How many years the migration takes |
 | `scenario.horizon` | number | The year from which a quantum computer is reckoned with |
-| `scenario.horizonChosen` | yes or no | `false` when no year was given and the year of NIST IR 8547 stands there |
+| `scenario.horizonChosen` | yes or no | `false` when no year was given and the year of NIST stands there, 2032 |
 | `scenario.secretUntil` | number | Until when the last data has to stay secret that is still written under the old algorithms |
 | `scenario.yearsExposed` | number | How many years of that lie behind the horizon |
 | `scenario.finishedBy` | number | The year in which the migration has to be finished so that nothing is exposed |

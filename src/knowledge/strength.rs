@@ -85,13 +85,20 @@ fn order_strength(bits: u32) -> Option<u32> {
 /// The size in bits of a curve that this tool holds only by its name: the
 /// number in the names of SEC 2, ANSI X9.62 and Brainpool is the size of
 /// the field (`secp160r1`, `sect163k1`, `prime192v2`, `c2pnb163v1`,
-/// `brainpoolP192r1`). The names of WTLS hold a number of their own and no
-/// size: those curves have it from a table. `None` for any other name.
+/// `brainpoolP192r1`). The names of WTLS and of the two groups of IKE over
+/// binary fields hold a number of their own and no size: those curves have it
+/// from a table. `None` for any other name.
 #[must_use]
 pub fn named_curve_bits(name: &str) -> Option<u32> {
     let lower = name.trim().to_ascii_lowercase();
     if let Some(number) = lower.strip_prefix("wap-wsg-idm-ecid-wtls") {
         return wtls_curve_bits(number);
+    }
+    // RFC 2409, sections 6.3 and 6.4.
+    match lower.as_str() {
+        "oakley group 3" => return Some(155),
+        "oakley group 4" => return Some(185),
+        _ => {}
     }
     let rest = [
         "secp",
@@ -503,6 +510,8 @@ mod tests {
             ("wap-wsg-idm-ecid-wtls1", 113),
             ("wap-wsg-idm-ecid-wtls7", 160),
             ("wap-wsg-idm-ecid-wtls12", 224),
+            ("Oakley Group 3", 155),
+            ("Oakley Group 4", 185),
         ] {
             assert_eq!(named_curve_bits(name), Some(bits), "{name}");
         }
@@ -511,6 +520,8 @@ mod tests {
             "wap-wsg-idm-ecid-wtls2",
             "wap-wsg-idm-ecid-wtls13",
             "wap-wsg-idm-ecid-wtls",
+            "Oakley Group 14",
+            "Oakley Group",
             "prime-field",
             "x25519",
             "ffdhe2048",

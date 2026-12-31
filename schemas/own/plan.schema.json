@@ -218,7 +218,7 @@
         },
         "horizonChosen": {
           "type": "boolean",
-          "description": "`false` when no year was given and the year of NIST IR 8547 stands there"
+          "description": "`false` when no year was given and the year of NIST stands there"
         },
         "secretUntil": {
           "type": "integer",

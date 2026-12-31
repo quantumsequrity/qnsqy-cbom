@@ -138,8 +138,8 @@ pub fn family(spec: &AlgorithmSpec) -> Option<&'static str> {
 
 /// The registry name of an algorithm's curve: its group and its name there
 /// (`nist/P-256`, `secg/secp160r1`). A curve that is held by its name alone
-/// has the name of SEC 2, ANSI X9.62, RFC 5639 or WTLS, which are groups of
-/// the registry.
+/// has the name of SEC 2, ANSI X9.62, RFC 5639, WTLS or IKE, which are groups
+/// of the registry.
 #[must_use]
 pub fn elliptic_curve(spec: &AlgorithmSpec) -> Option<String> {
     if let Some(curve) = spec.curve {
@@ -158,6 +158,9 @@ pub fn elliptic_curve(spec: &AlgorithmSpec) -> Option<String> {
     }
     if set == "BLS12-381" {
         return Some("bls/BLS12-381".to_string());
+    }
+    if matches!(set, "Oakley Group 3" | "Oakley Group 4") {
+        return Some(format!("oakley/{set}"));
     }
     let name = super::names::named_curve_of(set)?;
     let group = [
@@ -264,6 +267,17 @@ mod tests {
             (Family::Ecdh, "c2pnb176v1", Some("x962/c2pnb176w1")),
             (Family::Ec, "wap-wsg-idm-ecid-wtls2", None),
             (Family::Ec, "BLS12-381", Some("bls/BLS12-381")),
+            (
+                Family::Ecdh,
+                "Oakley Group 3",
+                Some("oakley/Oakley Group 3"),
+            ),
+            (
+                Family::Ecdh,
+                "Oakley Group 4",
+                Some("oakley/Oakley Group 4"),
+            ),
+            (Family::Ecdh, "Oakley Group 14", None),
             (Family::Ecdh, "ECMQV", None),
             (Family::Ec, "explicit curve parameters", None),
             (Family::Ec, "secp999r1", None),

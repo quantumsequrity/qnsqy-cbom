@@ -835,8 +835,19 @@ fn registry_curve(text: &str) -> Option<CurveText> {
         })
         .collect();
     read.dedup();
+    // The groups of IKE over a prime have no other name there. The registry of
+    // IKEv2 has the same names (RFC 5114 and RFC 5903).
+    if read.is_empty() {
+        let same = registered::same_as(&entry.name).and_then(curve);
+        read.extend(same.map(CurveText::Named));
+    }
     Some(match read.as_slice() {
         [one] => one.clone(),
+        // The curves 1, 8 and 9 of WTLS and the groups 3 and 4 of IKE have no
+        // other name.
+        [] if super::strength::named_curve_bits(&entry.name).is_some() => {
+            CurveText::Held(entry.name.clone())
+        }
         _ => CurveText::Unread,
     })
 }
@@ -2003,7 +2014,9 @@ fn placed(
         W::Curve(curve) => spec.curve == Some(curve),
         // A curve held only by its name, beside an algorithm on curves that
         // names no other curve.
-        W::NamedCurve => matches!(main, F::Ec | F::Ecdsa | F::Ecdh) && spec.curve.is_none(),
+        W::NamedCurve => {
+            matches!(main, F::Ec | F::Ecdsa | F::Ecdh | F::Ecies) && spec.curve.is_none()
+        }
         W::Xcbc => main == F::Cmac && spec.parameter_set.as_deref() == Some("AES-XCBC"),
         W::PasswordBased => password_based && is_cipher(main),
         W::Number(n) => {
@@ -2233,7 +2246,68 @@ fn read_name(name: &str) -> Option<AlgorithmSpec> {
         .or_else(|| read_whole(name))
         .or_else(|| read_whole(behind_a_label(name)?))
         .or_else(|| read_whole(before_a_standard(name)?))
+        .or_else(|| read_whole(&with_the_names_of_sec_2(name)?))
+        .or_else(|| on_a_curve_of_several_words(name))
         .or_else(|| super::generators::parse(name))
+}
+
+/// How the names of the curves of WTLS (WAP-261-WTLS) and of the groups 3 and
+/// 4 of IKE (RFC 2409) begin: in small letters, and as this tool writes them.
+const CURVES_OF_SEVERAL_WORDS: [(&str, &str); 2] = [
+    ("wap-wsg-idm-ecid-wtls", "wap-wsg-idm-ecid-wtls"),
+    ("oakley group ", "Oakley Group "),
+];
+
+/// A name with a curve of WTLS or a group of IKE, as this tool writes it
+/// (`EC-wap-wsg-idm-ecid-wtls1`, `ECDSA-wap-wsg-idm-ecid-wtls8-SHA-1`,
+/// `ECDH-Oakley Group 3`). The name of such a curve holds dashes or spaces
+/// itself, so the rest is read with a curve of SEC 2 in its place. `None` for
+/// a number that no curve has.
+fn on_a_curve_of_several_words(name: &str) -> Option<AlgorithmSpec> {
+    const IN_ITS_PLACE: &str = "secp112r1";
+    let lower = name.to_ascii_lowercase();
+    let (written, (before, behind)) = CURVES_OF_SEVERAL_WORDS
+        .iter()
+        .find_map(|(start, written)| Some((written, lower.split_once(start)?)))?;
+    let digits = behind.bytes().take_while(u8::is_ascii_digit).count();
+    let (number, after) = behind.split_at_checked(digits)?;
+    let curve = format!("{written}{number}");
+    super::strength::named_curve_bits(&curve)?;
+    // Lower case of ASCII changes no length.
+    let before = name.get(..before.len())?;
+    let after = name.get(name.len().checked_sub(after.len())?..)?;
+    let apart = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    if !apart(before.chars().next_back()) || !apart(after.chars().next()) {
+        return None;
+    }
+    let mut spec = read_whole(&format!("{before}{IN_ITS_PLACE}{after}"))?;
+    (spec.parameter_set.as_deref() == Some(IN_ITS_PLACE)).then(|| {
+        spec.parameter_set = Some(curve);
+        spec
+    })
+}
+
+/// A name in which a curve over a binary field has the name of NIST
+/// (`ECDSA-K-233`, `ECDH_B-571`), with the name of SEC 2 in its place. The
+/// two are one curve: FIPS 186-5 and the registry of CycloneDX (`aliases`).
+/// `None` for a name without such a curve.
+fn with_the_names_of_sec_2(name: &str) -> Option<String> {
+    let upper = name.to_ascii_uppercase();
+    let (at, text, curve) = registry_curve_names()
+        .iter()
+        .filter(|curve| curve.name.starts_with(['K', 'B']) && curve.body == "nist")
+        .find_map(|curve| {
+            let at = upper.find(&curve.name)?;
+            let alias = curve
+                .aliases
+                .iter()
+                .find_map(|one| one.strip_prefix("secg/"))?;
+            Some((at, curve.name.as_str(), alias))
+        })?;
+    let (before, after) = (name.get(..at)?, name.get(at.checked_add(text.len())?..)?);
+    let apart = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    (apart(before.chars().next_back()) && apart(after.chars().next()))
+        .then(|| format!("{before}{curve}{after}"))
 }
 
 /// BLAKE2 by its kind, `BLAKE2b` or `BLAKE2s`, and by the bits of its digest
@@ -2555,7 +2629,7 @@ fn parse_words(name: &str) -> Option<AlgorithmSpec> {
                 .split(|c: char| !c.is_ascii_alphanumeric())
                 .find_map(named_curve);
             return assemble(&words, &upper, original).and_then(|mut spec| {
-                let on_curves = matches!(spec.family, F::Ec | F::Ecdsa | F::Ecdh);
+                let on_curves = matches!(spec.family, F::Ec | F::Ecdsa | F::Ecdh | F::Ecies);
                 (on_curves && spec.curve.is_none() && spec.parameter_set.is_none()).then(|| {
                     spec.parameter_set = curve;
                     spec
@@ -3663,6 +3737,24 @@ mod tests {
             all.push(name);
         }
         all
+    }
+
+    #[test]
+    fn a_binary_curve_by_its_name_at_nist_is_the_one_of_sec_2() {
+        for (name, curve) in [
+            ("ECDSA-K-233", "ECDSA-sect233k1"),
+            ("ECDH-B-571", "ECDH-sect571r1"),
+            ("ecdsa with k-409", "ECDSA-sect409k1"),
+            ("ECDSA_B-283_SHA-256", "ECDSA-sect283r1-SHA-256"),
+            ("ECDSA-B-163", "ECDSA-sect163r2"),
+        ] {
+            let read = parse(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(read.name(), curve, "{name}");
+        }
+        for name in ["ECDSA-K-234", "ECDSA-K-2333", "ECDSA-XK-233"] {
+            assert_eq!(parse(name), None, "{name}");
+        }
+        assert_eq!(parse("AES-128-K-233"), None);
     }
 
     /// The short way gives the answers of the long one, in which every run of
@@ -5561,6 +5653,163 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "not read back:\n{}", wrong.join("\n"));
+    }
+
+    /// The names of WTLS hold dashes and a number that is no size, and a curve
+    /// of X9.62 has two spellings: a key on any curve of the table is judged
+    /// from a list as it was from its file.
+    #[test]
+    fn a_key_on_every_curve_of_the_table_reads_back() {
+        use crate::knowledge::{oid_table::TABLE, oids::Meaning};
+        use crate::model::{Asset, Basis, Occurrence};
+        let mut specs: Vec<AlgorithmSpec> = Vec::new();
+        for (_, _, meaning) in TABLE {
+            for family in [F::Ec, F::Ecdsa, F::Ecdh] {
+                let spec = match meaning {
+                    Meaning::Curve(curve) => AlgorithmSpec::new(family).on(*curve),
+                    // The kind of a field, and no curve.
+                    Meaning::CurveNamed("prime-field") => continue,
+                    Meaning::CurveNamed(name) => AlgorithmSpec::new(family).set(*name),
+                    _ => continue,
+                };
+                if family == F::Ecdsa {
+                    specs.push(spec.clone().with_digest(H::Sha1));
+                    specs.push(spec.clone().with_digest(H::Sha256));
+                }
+                specs.push(spec);
+            }
+        }
+        assert!(specs.len() > 300, "{}", specs.len());
+        let different: Vec<String> = specs
+            .iter()
+            .filter(|spec| parse(&spec.name()).as_ref() != Some(spec))
+            .map(|spec| format!("{}: {:?}", spec.name(), parse(&spec.name())))
+            .collect();
+        assert!(different.is_empty(), "{}", different.join("\n"));
+        for spec in specs {
+            let asset = Asset::algorithm(spec, Basis::Read, Occurrence::at("a"));
+            crate::ingest::must_read_back(&asset);
+        }
+    }
+
+    #[test]
+    fn a_curve_of_wtls_is_read_only_as_a_whole_name() {
+        let on = |family, curve: &str| Some(AlgorithmSpec::new(family).set(curve));
+        // In any case, alone, and with the hash of the signature.
+        for (name, read) in [
+            (
+                "EC-WAP-WSG-IDM-ECID-WTLS9",
+                on(F::Ec, "wap-wsg-idm-ecid-wtls9"),
+            ),
+            (
+                "wap-wsg-idm-ecid-wtls12",
+                on(F::Ec, "wap-wsg-idm-ecid-wtls12"),
+            ),
+            (
+                "ECDSA_wap-wsg-idm-ecid-wtls1_SHA1",
+                on(F::Ecdsa, "wap-wsg-idm-ecid-wtls1").map(|spec| spec.with_digest(H::Sha1)),
+            ),
+        ] {
+            assert_eq!(parse(name), read, "{name}");
+        }
+        // A number that no curve has, letters beside the name, two curves, and
+        // an algorithm that has none.
+        for name in [
+            "EC-wap-wsg-idm-ecid-wtls",
+            "EC-wap-wsg-idm-ecid-wtls2",
+            "EC-wap-wsg-idm-ecid-wtls13",
+            "EC-wap-wsg-idm-ecid-wtls99999999999999999999",
+            "EC-wap-wsg-idm-ecid-wtls1x",
+            "ECxwap-wsg-idm-ecid-wtls1",
+            "ECDSA-wap-wsg-idm-ecid-wtls1-wap-wsg-idm-ecid-wtls8",
+            "ECDSA-wap-wsg-idm-ecid-wtls1-secp112r1",
+            "ECDSA-P-256-wap-wsg-idm-ecid-wtls1",
+            "AES-256-wap-wsg-idm-ecid-wtls1",
+            "\u{212a}-wap-wsg-idm-ecid-wtls1-\u{0130}",
+        ] {
+            assert_eq!(parse(name), None, "{name}");
+        }
+        for (text, read) in [
+            (
+                "wtls/wap-wsg-idm-ecid-wtls1",
+                CurveText::Held("wap-wsg-idm-ecid-wtls1".to_string()),
+            ),
+            (
+                "wap-wsg-idm-ecid-wtls8",
+                CurveText::Held("wap-wsg-idm-ecid-wtls8".to_string()),
+            ),
+            (
+                "wtls/wap-wsg-idm-ecid-wtls3",
+                CurveText::Held("sect163k1".to_string()),
+            ),
+            ("bls/BLS12-377", CurveText::Unread),
+        ] {
+            assert_eq!(curve_text(text), Some(read), "{text}");
+        }
+    }
+
+    /// The groups of IKE on curves, as the registry of CycloneDX lists them:
+    /// each with its body, alone, and in other letters.
+    #[test]
+    fn every_curve_of_the_oakley_groups_is_read() {
+        let named = |bits: u32, curve| (format!("{bits}-bit Random ECP Group"), curve);
+        let held = |number: u32| {
+            let name = format!("Oakley Group {number}");
+            (name.clone(), CurveText::Held(name))
+        };
+        let groups = [
+            named(192, CurveText::Named(Curve::P192)),
+            named(224, CurveText::Named(Curve::P224)),
+            named(256, CurveText::Named(Curve::P256)),
+            named(384, CurveText::Named(Curve::P384)),
+            named(521, CurveText::Named(Curve::P521)),
+            held(3),
+            held(4),
+        ];
+        let of_the_registry: Vec<&RegistryCurve> = registry_curve_names()
+            .iter()
+            .filter(|curve| curve.body == "oakley")
+            .collect();
+        assert_eq!(of_the_registry.len(), groups.len());
+        for (name, read) in &groups {
+            assert!(of_the_registry.iter().any(|curve| curve.name == *name));
+            for text in [
+                format!("oakley/{name}"),
+                format!("OAKLEY/{}", name.to_uppercase()),
+                name.clone(),
+            ] {
+                assert_eq!(curve_text(&text).as_ref(), Some(read), "{text}");
+            }
+        }
+        // Groups that are no curves, and numbers that no group has.
+        for name in [
+            "oakley/Oakley Group 14",
+            "Oakley Group 2",
+            "oakley/255-bit Random ECP Group",
+        ] {
+            assert_eq!(curve_text(name), None, "{name}");
+        }
+        // A key on one of the two that have no other name reads back.
+        for number in [3, 4] {
+            let curve = format!("Oakley Group {number}");
+            for family in [F::Ec, F::Ecdsa, F::Ecdh, F::Ecies] {
+                let spec = AlgorithmSpec::new(family).set(curve.as_str());
+                assert_eq!(parse(&spec.name()).as_ref(), Some(&spec), "{}", spec.name());
+                let asset = crate::model::Asset::algorithm(
+                    spec,
+                    crate::model::Basis::Read,
+                    crate::model::Occurrence::at("a"),
+                );
+                crate::ingest::must_read_back(&asset);
+            }
+        }
+        for name in [
+            "ECDH-Oakley Group 2",
+            "ECDH-Oakley Group 33",
+            "Oakley Group 14",
+        ] {
+            assert_eq!(parse(name), None, "{name}");
+        }
     }
 
     #[test]

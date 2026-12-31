@@ -118,6 +118,12 @@ pub const SOURCE_DOCUMENT: &str = "document";
 /// schemes that were not taken apart into their algorithms, when there are any.
 pub const SUITES_LEFT_WHOLE: &str = "document.cipherSuitesNotTakenApart";
 
+/// The start of the names of the rules that ask for a look.
+const REVIEW_RULES: &str = "review/";
+
+/// The start of the names of the rules of a policy.
+const POLICY_RULES: &str = "policy/";
+
 /// Properties that the writer derives from the asset itself. They are not
 /// kept as properties of the asset when a document of this tool is read
 /// back: the writer makes them again.
@@ -128,7 +134,8 @@ const DERIVED: &[&str] = &[
     "quantum",
     "fips",
     "fips.basis",
-    "nist-ir-8547",
+    cyclonedx::NIST_DATES,
+    cyclonedx::NIST_DATES_UP_TO_1_2_0,
     "finding",
     cyclonedx::PARTS,
     cyclonedx::KEY_BITS,
@@ -287,8 +294,8 @@ fn gather<'a>(list: Option<&'a Value>, depth: usize, out: &mut Vec<&'a Value>) {
     }
 }
 
-/// The names of the tools that the document says made it.
-fn tool_names(json: &Value) -> Vec<String> {
+/// The tools that the document says made it.
+fn tools(json: &Value) -> impl Iterator<Item = &Value> {
     let tools = json.pointer("/metadata/tools");
     // The list of 1.4, and the object with components of 1.5 and later.
     let list = tools.and_then(Value::as_array).or_else(|| {
@@ -296,9 +303,12 @@ fn tool_names(json: &Value) -> Vec<String> {
             .and_then(|t| t.get("components"))
             .and_then(Value::as_array)
     });
-    let mut names: Vec<String> = list
-        .into_iter()
-        .flatten()
+    list.into_iter().flatten()
+}
+
+/// The names of the tools that the document says made it.
+fn tool_names(json: &Value) -> Vec<String> {
+    let mut names: Vec<String> = tools(json)
         .filter_map(|tool| tool.get("name").and_then(Value::as_str))
         .filter(|name| !name.is_empty() && name.len() <= 100)
         .map(str::to_string)
@@ -661,6 +671,17 @@ fn twin(curve: Curve) -> Option<Curve> {
 fn refine_curve(spec: &mut AlgorithmSpec, key: &str, value: &str) -> Contradiction {
     let said = || Err(format!("its field {key} says {}", value.trim()));
     if value.trim().is_empty() {
+        return Ok(());
+    }
+    // The curve that the name states, as this tool writes it into the field: a
+    // curve that is held by one of its names can have another one there
+    // (`c2pnb176v1`, `wap-wsg-idm-ecid-wtls3`).
+    let own = registry::elliptic_curve(spec);
+    let written = value.trim();
+    if own.as_deref().is_some_and(|own| {
+        let alone = own.split_once('/').map_or(own, |(_, curve)| curve);
+        own.eq_ignore_ascii_case(written) || alone.eq_ignore_ascii_case(written)
+    }) {
         return Ok(());
     }
     let read = names::curve_text(value);
@@ -3090,6 +3111,198 @@ fn annotate_list(
     }
 }
 
+/// Whether an entry of `vulnerabilities` is a finding of this tool.
+fn is_own_vulnerability(entry: &Value) -> bool {
+    entry.pointer("/source/name").and_then(Value::as_str) == Some(crate::TOOL_NAME)
+}
+
+/// The assets that an entry of `vulnerabilities` is about.
+fn affected(entry: &Value) -> BTreeSet<&str> {
+    let list = entry.get("affects").and_then(Value::as_array);
+    let list = list.into_iter().flatten();
+    list.filter_map(|one| text(Some(one), "ref")).collect()
+}
+
+/// Where a document lists findings of this tool as `vulnerabilities`, put
+/// those of the assessment in their place. What somebody wrote of a finding
+/// in its `analysis` stays with it, and so do the findings of a policy that
+/// was not asked for this time.
+fn annotate_vulnerabilities(json: &mut Value, inventory: &Inventory) {
+    let Some(Value::Array(list)) = json.get_mut("vulnerabilities") else {
+        return;
+    };
+    if !list.iter().any(is_own_vulnerability) {
+        return;
+    }
+    let mut own = cyclonedx::vulnerabilities(inventory);
+    list.retain(|entry| {
+        let id = text(Some(entry), "id").unwrap_or_default();
+        if !is_own_vulnerability(entry) {
+            return true;
+        }
+        if id.starts_with(POLICY_RULES) {
+            return !own.iter().any(|one| text(Some(one), "id") == Some(id));
+        }
+        // Nobody has looked at it: the state that this tool writes.
+        if text(entry.get("analysis"), "state").is_none_or(|state| state == "in_triage") {
+            return false;
+        }
+        let same = own
+            .iter_mut()
+            .find(|one| text(Some(one), "id") == Some(id) && affected(one) == affected(entry));
+        match (same, entry.get("analysis")) {
+            (Some(Value::Object(one)), Some(analysis)) => {
+                one.insert("analysis".to_string(), analysis.clone());
+                false
+            }
+            _ => true,
+        }
+    });
+    list.extend(own);
+}
+
+/// The policy findings of a list of components and the lists inside, by the
+/// identifier of the asset.
+fn policy_findings(list: Option<&Value>) -> BTreeMap<String, Vec<Value>> {
+    let mut components = Vec::new();
+    gather(list, 0, &mut components);
+    let mut out = BTreeMap::new();
+    for component in components {
+        let kept: Vec<Value> = component
+            .get("properties")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|p| {
+                text(Some(p), "name").and_then(|n| n.strip_prefix(PROPERTY_PREFIX))
+                    == Some("finding")
+                    && text(Some(p), "value").is_some_and(|v| v.starts_with(POLICY_RULES))
+            })
+            .cloned()
+            .collect();
+        if let (Some(reference), false) = (parts::bom_ref(component), kept.is_empty()) {
+            out.insert(reference.to_string(), kept);
+        }
+    }
+    out
+}
+
+/// Put the policy findings back on their assets.
+fn put_back(list: Option<&mut Value>, depth: usize, held: &mut BTreeMap<String, Vec<Value>>) {
+    if depth > MAX_NESTING || held.is_empty() {
+        return;
+    }
+    for component in list.and_then(Value::as_array_mut).into_iter().flatten() {
+        let kept = parts::bom_ref(component)
+            .filter(|_| is_asset(component))
+            .and_then(|reference| held.remove(reference));
+        if let (Some(kept), Some(Value::Array(properties))) =
+            (kept, component.get_mut("properties"))
+        {
+            properties.extend(kept);
+        }
+        put_back(component.get_mut("components"), depth + 1, held);
+    }
+}
+
+/// The newest version of this tool that the document says made it, by the
+/// numbers that its text begins with: `1.2` and `1.2.0-rc1` are 1.2.0.
+fn own_version(json: &Value) -> Option<[u64; 3]> {
+    let version = |tool: &Value| {
+        let written = text(Some(tool), "version")?.trim();
+        let written = written.strip_prefix('v').unwrap_or(written);
+        let numbers = written
+            .split(|c: char| c != '.' && !c.is_ascii_digit())
+            .next()?;
+        let mut version = [0; 3];
+        for (place, number) in version.iter_mut().zip(numbers.split('.')) {
+            *place = number.parse().ok()?;
+        }
+        Some(version)
+    };
+    tools(json)
+        .filter(|tool| text(Some(tool), "name") == Some(crate::TOOL_NAME))
+        .filter_map(version)
+        .max()
+}
+
+/// Whether this tool judged a CBOM by what NIST said before 30 December 2026.
+/// It has the dates of then, or it has no date at all, and does not say that
+/// a version made it which knows those of today: 1.2.0 was the last one before.
+fn is_judged_as_before(json: &Value) -> bool {
+    let mut components = Vec::new();
+    gather(json.get("components"), 0, &mut components);
+    components.retain(|component| parts::is_managed(component));
+    let now = |component: &&Value| own_property(component, cyclonedx::NIST_DATES).is_some();
+    let ever = |component: &&Value| {
+        now(component) || own_property(component, cyclonedx::NIST_DATES_UP_TO_1_2_0).is_some()
+    };
+    if components.iter().any(ever) {
+        return components.iter().any(|one| ever(one) && !now(one));
+    }
+    !components.is_empty() && own_version(json).is_none_or(|version| version <= [1, 2, 0])
+}
+
+/// Judge one of two CBOMs again ([`judge_again`]) when it was judged by what
+/// NIST said before 30 December 2026 and the other one was not, so that a
+/// comparison shows what is new in the systems, and not what NIST changed. The
+/// answers say for which of the two it was done. One that cannot be read stays
+/// as it is.
+pub fn judge_again_to_compare(old: &mut Value, new: &mut Value, timestamp: &str) -> (bool, bool) {
+    if is_judged_as_before(old) == is_judged_as_before(new) {
+        return (false, false);
+    }
+    let again = |json: &mut Value| judge_again(json, "the document", timestamp).unwrap_or(false);
+    (again(old), again(new))
+}
+
+/// Judge a CBOM of this tool up to version 1.2.0 again, for a document that is
+/// made from it or a comparison with it: its findings get the dates that NIST
+/// gave on 30 December 2026. The answer is no when that changes nothing. What
+/// it says of itself stays: its time, by which the certificates are judged,
+/// its number and what was scanned. So do the findings of a policy.
+///
+/// # Errors
+///
+/// When the document cannot be read ([`read`]).
+pub fn judge_again(json: &mut Value, name: &str, timestamp: &str) -> Result<bool> {
+    if !is_judged_as_before(json) {
+        return Ok(false);
+    }
+    let mut components = Vec::new();
+    gather(json.get("components"), 0, &mut components);
+    let time = text(json.get("metadata"), "timestamp").and_then(seconds_of);
+    let time = time.or_else(|| seconds_of(timestamp)).unwrap_or_default();
+    let mut of_policies = policy_findings(json.get("components"));
+    // What the scan could read, it read in the file itself: a document that
+    // says less of it is no reason to ask for a look.
+    let unread_before: BTreeSet<String> = components
+        .iter()
+        .filter(|component| {
+            let found = own_properties(component, "finding");
+            found.iter().any(|value| value.starts_with(REVIEW_RULES))
+        })
+        .filter_map(|component| parts::bom_ref(component))
+        .map(str::to_string)
+        .collect();
+    let most = crate::limits::Limits::default().max_occurrences;
+    let mut document = read(json.clone(), name, time, most)?;
+    crate::assess::assess(&mut document.inventory);
+    document.inventory.findings.retain(|finding| {
+        !finding.rule.starts_with(REVIEW_RULES) || unread_before.contains(&finding.asset)
+    });
+    let mut judged = annotate(&document, timestamp);
+    put_back(judged.get_mut("components"), 0, &mut of_policies);
+    let mut changed = false;
+    for member in ["components", "vulnerabilities"] {
+        if let (Some(old), Some(new)) = (json.get_mut(member), judged.get_mut(member)) {
+            changed |= old != new;
+            *old = new.take();
+        }
+    }
+    Ok(changed)
+}
+
 /// The document with the findings of the assessment added: this tool's
 /// properties on every cryptographic asset, this tool among the tools, and
 /// the version of the document raised by one.
@@ -3111,6 +3324,7 @@ pub fn annotate(document: &Document, timestamp: &str) -> Value {
         &findings,
         document.spec,
     );
+    annotate_vulnerabilities(&mut json, inventory);
     let Some(root) = json.as_object_mut() else {
         return json;
     };
@@ -3396,6 +3610,35 @@ mod tests {
         )
     }
 
+    /// The field of a curve that has several names: the own one agrees, the
+    /// one of another curve does not.
+    #[test]
+    fn a_curve_of_wtls_agrees_with_its_own_field_and_with_no_other() {
+        let curve = |number: u32| format!("wap-wsg-idm-ecid-wtls{number}");
+        for (key, body) in [("ellipticCurve", "wtls/"), ("curve", "")] {
+            for number in [1, 3, 8, 9, 12] {
+                let name = format!("ECDSA-{}", curve(number));
+                let read = |field: String| {
+                    let fields = json!({ (key): field });
+                    read_algorithm(&name, Some(&fields), None, true)
+                };
+                let own = format!("{body}{}", curve(number));
+                let spec = AlgorithmSpec::new(Family::Ecdsa).set(curve(number));
+                assert_eq!(read(own.clone()).as_ref(), Ok(&spec), "{name}, {key}");
+                assert_eq!(read(own.to_uppercase()).as_ref(), Ok(&spec), "{name}");
+                for other in [curve(7), curve(4), "nist/P-256".into(), "secp160r1".into()] {
+                    let why = read(other.clone()).unwrap_err();
+                    let said = format!("its field {key} says {other}");
+                    assert!(why.contains(&said), "{name}, {other}: {why}");
+                }
+            }
+            // Beside a name that states no curve, the field gives it.
+            let fields = json!({ (key): format!("{body}{}", curve(8)) });
+            let read = read_algorithm("ECDSA", Some(&fields), None, false).unwrap();
+            assert_eq!(read, AlgorithmSpec::new(Family::Ecdsa).set(curve(8)));
+        }
+    }
+
     /// PCBC is no mode that this tool holds, so no field may turn it into one
     /// that a policy allows.
     #[test]
@@ -3629,7 +3872,9 @@ mod tests {
                 ),
                 ("1.7", json!({ "ellipticCurve": "mnt/mnt2/1" }), None),
             ] {
-                let weak = on_the_field.is_some();
+                // The curves MNT are made for pairings: the name alone says it.
+                let for_pairings = field["ellipticCurve"] == "mnt/mnt2/1";
+                let weak = on_the_field.is_some() || for_pairings;
                 let place = format!("ECDSA-P-256 beside {field}, {version}, own {managed}");
                 let key = field
                     .as_object()
@@ -3645,7 +3890,7 @@ mod tests {
                     verdict_of_one_entry("ECDSA-P-256", field.clone(), version, managed);
                 assert_eq!(class, "vulnerable", "{place}");
                 assert!(
-                    has(&findings, "quantum/signature [Medium]"),
+                    has(&findings, "quantum/signature [High]"),
                     "{place}: {findings:?}"
                 );
                 assert!(
@@ -5799,7 +6044,7 @@ mod tests {
                 "vulnerable",
                 &[
                     ("quantum/harvest-now-decrypt-later", Severity::High),
-                    ("quantum/signature", Severity::Medium),
+                    ("quantum/signature", Severity::High),
                 ],
             ),
             ("ECDH-DH-2048", None, "vulnerable", harvest),
@@ -7342,7 +7587,7 @@ mod tests {
                 "vulnerable",
                 vec![
                     ("weak/key-size", High),
-                    ("weak/dsa", Medium),
+                    ("weak/dsa", High),
                     ("quantum/signature", Medium),
                     review,
                 ],
@@ -7621,7 +7866,8 @@ mod tests {
                 "{asset}: {rules:?}"
             );
         }
-        // The finding names what was placed, with the years of NIST IR 8547.
+        // The finding names what was placed, with the years of NIST for both
+        // cases: the size of the key does not stand in the name.
         let finding = document
             .inventory
             .findings
@@ -7629,7 +7875,8 @@ mod tests {
             .find(|f| f.asset == "key-1" && f.rule.starts_with("quantum/"))
             .unwrap();
         assert!(finding.message.contains("RSA"), "{}", finding.message);
-        assert!(finding.deadline.is_some(), "{finding:?}");
+        assert!(finding.message.contains("after 2032"), "{finding:?}");
+        assert!(finding.deadline.is_none(), "{finding:?}");
     }
 
     #[test]
@@ -8057,6 +8304,222 @@ mod tests {
             inventory.len(),
             different.join("\n")
         );
+    }
+
+    #[test]
+    fn dates_that_nist_replaced_do_not_go_into_what_is_made_from_an_old_document() {
+        let time = "2027-01-15T08:00:00Z";
+        let today = cyclonedx::document(
+            &scanned(),
+            &CdxOptions {
+                spec: SpecVersion::V1_7,
+                serial: "urn:uuid:00000000-0000-4000-8000-000000000000".to_string(),
+                timestamp: time.to_string(),
+                tool_sha256: None,
+                findings_as_vulnerabilities: true,
+            },
+        );
+        let again = |document: &mut Value| judge_again(document, "old", time).unwrap();
+        assert!(!again(&mut today.clone()));
+        // As version 1.2.0 wrote it.
+        let mut old = today.clone();
+        let before = "deprecated after 2030; disallowed after 2035";
+        let mut dated = 0;
+        for component in old["components"].as_array_mut().unwrap() {
+            let list = component["properties"].as_array_mut().unwrap();
+            list.retain(|p| p["name"] != "qnsqy-cbom:nist-transition");
+            for p in list {
+                if p["name"] == "qnsqy-cbom:nist-ir-8547" {
+                    p["value"] = json!(before);
+                    dated += 1;
+                } else if p["name"] == "qnsqy-cbom:finding" {
+                    let text = p["value"].as_str().unwrap();
+                    p["value"] = json!(text.replace("NIST: ", "NIST IR 8547: 2030, 2035 "));
+                }
+            }
+        }
+        assert!(dated > 5, "{dated}");
+        let policy =
+            json!({ "name": "qnsqy-cbom:finding", "value": "policy/own [high] Not allowed." });
+        let first = old["components"][0]["properties"].as_array_mut().unwrap();
+        first.push(policy.clone());
+        for entry in old["vulnerabilities"].as_array_mut().unwrap() {
+            let text = entry["description"].as_str().unwrap();
+            entry["description"] = json!(text.replace("NIST: ", "NIST IR 8547: 2030, 2035 "));
+        }
+        let looked_at = json!({ "state": "not_affected", "detail": "filler" });
+        old["vulnerabilities"][0]["analysis"] = looked_at.clone();
+        let theirs = json!({ "id": "CVE-0000-0000", "source": { "name": "another" },
+            "description": "after 2035" });
+        let list = old["vulnerabilities"].as_array_mut().unwrap();
+        list.push(theirs.clone());
+        list.push(json!({ "id": "policy/own", "source": { "name": "qnsqy-cbom" } }));
+
+        let mut new = old.clone();
+        assert!(again(&mut new));
+        assert!(!again(&mut new));
+        for member in ["metadata", "version", "serialNumber", "dependencies"] {
+            assert_eq!(new[member], old[member], "{member}");
+        }
+        for (at, component) in new["components"].as_array().unwrap().iter().enumerate() {
+            let mut want = today["components"][at]["properties"].clone();
+            if at == 0 {
+                want.as_array_mut().unwrap().push(policy.clone());
+            }
+            assert_eq!(component["properties"], want, "{}", component["bom-ref"]);
+        }
+        let mut want = today["vulnerabilities"].as_array().unwrap().clone();
+        want[0]["analysis"] = looked_at;
+        let (kept, made) = new["vulnerabilities"].as_array().unwrap().split_at(2);
+        assert_eq!(kept[0], theirs);
+        assert_eq!(kept[1]["id"], "policy/own");
+        assert_eq!(made, want);
+    }
+
+    #[test]
+    fn the_newest_version_that_a_document_names_made_it() {
+        for (versions, newest) in [
+            (&["1.2.0"][..], Some([1, 2, 0])),
+            (&["1.2.1", "1.2.0"], Some([1, 2, 1])),
+            (&["0.1.0", "1.10.0", "1.9.9", "next"], Some([1, 10, 0])),
+            (&["1.2"], Some([1, 2, 0])),
+            (&["1.2.0-rc1"], Some([1, 2, 0])),
+            (&["1.2.0.9"], Some([1, 2, 0])),
+            (&["v1.3.1+build.7"], Some([1, 3, 1])),
+            (&["2"], Some([2, 0, 0])),
+            (
+                &["", "-1.2.0", "next", "1..2", ".1", "1.2.", "vv1.2.0"],
+                None,
+            ),
+            (&["1.2.99999999999999999999999"], None),
+            (&[], None),
+        ] {
+            let list: Vec<Value> = versions
+                .iter()
+                .map(|version| json!({ "name": "qnsqy-cbom", "version": version }))
+                .collect();
+            for tools in [json!(list), json!({ "components": list })] {
+                let document = json!({ "metadata": { "tools": tools } });
+                assert_eq!(own_version(&document), newest, "{versions:?}");
+            }
+        }
+        for tools in [
+            json!([{ "name": "another", "version": "1.2.0" }]),
+            json!([{ "name": "qnsqy-cbom", "version": 1.2 }, "1.2.0", null]),
+            json!("1.2.0"),
+        ] {
+            assert_eq!(
+                own_version(&json!({ "metadata": { "tools": tools } })),
+                None
+            );
+        }
+    }
+
+    /// Large and broken documents, read and judged again, merged and joined.
+    #[test]
+    fn large_and_broken_documents_with_old_dates_are_judged_in_bounded_time() {
+        use crate::join::{union, Source};
+        use crate::merge::{merge, MergeOptions};
+        let time = "2027-01-15T08:00:00Z";
+        let asset = |reference: &str, name: &str| {
+            json!({ "type": "cryptographic-asset", "bom-ref": reference, "name": name,
+                "cryptoProperties": { "assetType": "algorithm",
+                    "algorithmProperties": { "primitive": "signature" } },
+                "properties": [
+                    { "name": "qnsqy-cbom:managed", "value": "true" },
+                    { "name": "qnsqy-cbom:nist-ir-8547",
+                      "value": "deprecated after 2030; disallowed after 2035" },
+                    { "name": "qnsqy-cbom:finding", "value": "quantum/signature [medium] after 2035" }
+                ] })
+        };
+        let document = |components: Vec<Value>, links: Value| {
+            json!({ "bomFormat": "CycloneDX", "specVersion": "1.7", "version": 1,
+                "components": components, "dependencies": links })
+        };
+        let none = || json!([]);
+        let long = "BLS12-381 bn-254 x931 K-233 ".repeat(5_000_000 / 28);
+        let mut inside = asset("r0", "ECDSA-P-256");
+        for depth in 1..40 {
+            let mut outer = asset(&format!("r{depth}"), "ECDSA-P-256");
+            outer["components"] = json!([inside]);
+            inside = outer;
+        }
+        let documents = [
+            (
+                "one line of 5 MB",
+                document(vec![asset("a", &long)], none()),
+            ),
+            (
+                "20,000 entries",
+                document(
+                    (0..20_000)
+                        .map(|n| asset(&format!("r{n}"), &format!("ECDSA-K-233-SHA-{n}")))
+                        .collect(),
+                    none(),
+                ),
+            ),
+            ("one in another", document(vec![inside], none())),
+            (
+                "NUL and the like",
+                document(
+                    vec![
+                        asset("a", "ECDSA\u{0}K-233\u{0}"),
+                        asset("b", "\u{e9}K-233\u{e9}X9.31RSA"),
+                        asset("c", "ECDSA-\u{df}-B-571"),
+                    ],
+                    none(),
+                ),
+            ),
+            (
+                "links to nothing and to itself",
+                document(
+                    vec![asset("a", "ECDSA-P-256"), asset("b", "RSA-2048")],
+                    json!([{ "ref": "a", "dependsOn": ["a", "b", "lost"] },
+                        { "ref": "b", "provides": ["a", "b"] }, { "ref": "lost", "dependsOn": ["a"] }]),
+                ),
+            ),
+        ];
+        for (what, old) in documents {
+            let start = crate::worktime::used();
+            let mut judged = old.clone();
+            // Refused, or without the dates that were replaced.
+            if judge_again(&mut judged, what, time).is_ok_and(|again| again) {
+                let text = judged.to_string();
+                assert!(!text.contains("after 2035"), "{what}");
+                let sources = ["a.json", "b.json"].map(|name| {
+                    let mut one = judged.clone();
+                    one["serialNumber"] = json!(name);
+                    Source::new(name.to_string(), one, name.to_string())
+                });
+                if what != "20,000 entries" {
+                    let _ = union(&sources, time);
+                }
+                if let Ok(parts) = parts::CryptoParts::from_document(&judged, what) {
+                    let sbom =
+                        json!({ "bomFormat": "CycloneDX", "specVersion": "1.7", "version": 1 });
+                    let options = MergeOptions {
+                        timestamp: time.to_string(),
+                        drop_signature: false,
+                    };
+                    let _ = merge(sbom, &parts, &options, "sbom");
+                }
+            } else {
+                assert_eq!(what, "one in another");
+            }
+            let spent = crate::worktime::used() - start;
+            assert!(spent.as_secs() < 40, "{what}: {spent:?}");
+        }
+        // Cut off, in UTF-16, and brackets without end: no JSON, and refused.
+        let whole = document(vec![asset("a", "ECDSA-P-256")], none()).to_string();
+        for part in 0..40 {
+            let end = whole.len() * part / 40;
+            let cut = whole.as_bytes().get(..end).unwrap();
+            assert!(serde_json::from_slice::<Value>(cut).is_err(), "{end}");
+        }
+        let wide: Vec<u8> = whole.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(serde_json::from_slice::<Value>(&wide).is_err());
+        let brackets = "[".repeat(20_000) + &"]".repeat(20_000);
+        assert!(serde_json::from_str::<Value>(&brackets).is_err());
     }
 
     #[test]
@@ -9436,7 +9899,7 @@ mod tests {
             for (offset, name) in apart.iter().enumerate() {
                 let at = 2 * rows.len() + offset;
                 assert!(
-                    rules(at).contains(&("weak/dsa", Severity::Medium)),
+                    rules(at).contains(&("weak/dsa", Severity::High)),
                     "{name} {managed}: {:?}",
                     findings(at)
                 );

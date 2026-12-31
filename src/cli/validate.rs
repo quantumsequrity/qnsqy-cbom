@@ -1,21 +1,15 @@
 //! The `validate` command.
 
-use super::{out, ValidateArgs, MAX_DOCUMENT_BYTES};
+use super::{out, parse_list, read_list, ValidateArgs, Wanted};
 use crate::error::{exit, Error, Result};
-use crate::fsio;
 use crate::validate::{
     detect, errors, missing_targets, repeated_refs, repeated_spdx_ids, Schema, FORMAT_ONLY,
 };
 
 /// Run `validate`.
 pub fn run(args: &ValidateArgs) -> Result<u8> {
-    let bytes = fsio::read_document(&args.file, MAX_DOCUMENT_BYTES)?;
-    let doc: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
-        Error::invalid(
-            args.file.display().to_string(),
-            format!("not valid JSON: {e}"),
-        )
-    })?;
+    let bytes = read_list(&args.file, Wanted::Either)?;
+    let doc = parse_list(&args.file, &bytes, Wanted::Either)?;
     let schema = match &args.schema {
         Some(name) => Schema::from_name(name).ok_or_else(|| {
             Error::Usage(format!(

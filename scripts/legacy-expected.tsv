@@ -14,7 +14,7 @@
 # In A09, A22, A23, A26, A27, A61 and A62 the certificate signs itself. The hash
 # in that signature is for the record: nobody relies on it.
 A01	found	protection/unencrypted-private-key[high] quantum/public-key[medium] weak/key-size[critical]	RSA 512 private key, old PEM
-A02	found	protection/unencrypted-private-key[high] quantum/signature[medium] weak/dsa[medium] weak/key-size[high]	DSA 1024 private key, old PEM
+A02	found	protection/unencrypted-private-key[high] quantum/signature[medium] weak/dsa[high] weak/key-size[high]	DSA 1024 private key, old PEM
 A03	found	quantum/harvest-now-decrypt-later[high] weak/key-size[high]	DH parameters 1024
 A04	found	protection/unencrypted-private-key[high] quantum/public-key[medium] weak/curve[high]	EC keys on secp160r1, P-192 and sect163k1
 A05	found	quantum/public-key[medium] weak/broken-hash[medium] weak/des[critical] weak/key-derivation[high]	PEM key locked with single DES
@@ -22,13 +22,13 @@ A06	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-derivatio
 A07	found	weak/broken-hash[medium] weak/des[critical] weak/key-derivation[medium]	PKCS 8 key locked with MD5 and DES
 A08	found	weak/rc2[high] weak/triple-des[high]	PKCS 12 with RC2-40 and SHA-1
 A09	found	quantum/public-key[medium] weak/key-derivation[high] weak/key-size[high] weak/sha1-signature[info]	Java keystore, JKS
-A10	found	quantum/signature[medium] weak/broken-hash[medium] weak/dsa[medium] weak/key-derivation[medium] weak/key-size[high] weak/triple-des[high]	Java keystore, JCEKS
+A10	found	quantum/signature[medium] weak/broken-hash[medium] weak/dsa[high] weak/key-derivation[medium] weak/key-size[high] weak/triple-des[high]	Java keystore, JCEKS
 A11	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-derivation[high] weak/key-size[high] weak/triple-des[high]	SSH version 1 private key
 A12	found	quantum/public-key[medium] weak/key-size[high]	SSH version 1 public key line
-A13	found	quantum/signature[medium] weak/dsa[medium] weak/key-size[high]	ssh-dss public key line
+A13	found	quantum/signature[medium] weak/dsa[high] weak/key-size[high]	ssh-dss public key line
 A14	found	quantum/public-key[medium] weak/key-derivation[high] weak/key-size[high]	PuTTY key file version 2
 A15	found	quantum/public-key[medium] weak/broken-hash[medium] weak/key-derivation[high] weak/triple-des[high]	private key of ssh.com
-A16	found	quantum/harvest-now-decrypt-later[high] quantum/signature[medium] weak/dsa[medium] weak/key-size[high]	OpenPGP key, DSA 1024 and ElGamal 1024
+A16	found	quantum/harvest-now-decrypt-later[high] quantum/signature[medium] weak/dsa[high] weak/key-size[high]	OpenPGP key, DSA 1024 and ElGamal 1024
 A17	found	quantum/public-key[medium] weak/key-size[high]	PGP 2 key, version 3 packet
 A18	found	weak/triple-des[high]	OpenPGP message with 3DES
 A19	found	weak/legacy-cipher[medium] weak/no-integrity[medium]	OpenPGP message with CAST5, no integrity check
@@ -38,7 +38,7 @@ A22	found	protection/low-iteration-count[medium] quantum/public-key[medium] weak
 A23	found	quantum/public-key[medium] weak/broken-hash[info] weak/key-size[high]	NSS database of an old Firefox (cert8.db)
 A24	found	protection/password-beside-keys[high]	IBM GSKit key database (.kdb)
 A25	part	?	Bouncy Castle keystore (.bks)
-A26	found	quantum/public-key[medium] quantum/signature[medium] weak/broken-hash[info] weak/dsa[medium] weak/key-size[high] weak/sha1-signature[info]	certificates signed with MD5 and SHA-1
+A26	found	quantum/public-key[medium] quantum/signature[medium] weak/broken-hash[info] weak/dsa[high] weak/key-size[high] weak/sha1-signature[info]	certificates signed with MD5 and SHA-1
 A27	found	quantum/public-key[medium] weak/broken-hash[info] weak/key-size[high]	certificate signed with MD2
 A28	found	quantum/harvest-now-decrypt-later[high] weak/rc2[high]	S-MIME message with RC2-40
 A29	found	quantum/harvest-now-decrypt-later[high] weak/des[critical]	S-MIME message with single DES
@@ -52,12 +52,12 @@ A36	found	quantum/harvest-now-decrypt-later[high] weak/key-size[high] weak/no-au
 A37	found	quantum/harvest-now-decrypt-later[high] weak/protocol-version[high] weak/triple-des[high]	vsftpd.conf
 A38	found	quantum/harvest-now-decrypt-later[high] weak/broken-hash[medium] weak/protocol-version[high] weak/rc4[high] weak/triple-des[high]	stunnel, old
 A39	found	quantum/harvest-now-decrypt-later[high] quantum/signature[medium] weak/broken-hash[medium] weak/legacy-cipher[medium] weak/triple-des[high]	OpenVPN, old
-A40	found	quantum/harvest-now-decrypt-later[high] quantum/signature[medium] weak/broken-hash[medium] weak/dsa[medium] weak/key-size[high] weak/legacy-cipher[medium] weak/protocol-version[high] weak/rc4[high] weak/sha1-signature[high] weak/triple-des[high]	OpenSSH, old
+A40	found	quantum/harvest-now-decrypt-later[high] quantum/signature[medium] weak/broken-hash[medium] weak/dsa[high] weak/key-size[high] weak/legacy-cipher[medium] weak/protocol-version[high] weak/rc4[high] weak/sha1-signature[high] weak/triple-des[high]	OpenSSH, old
 A41	found	quantum/harvest-now-decrypt-later[high] weak/broken-hash[medium] weak/key-size[critical] weak/protocol-version[high] weak/triple-des[high]	strongSwan or Openswan, old
 A42	found	quantum/harvest-now-decrypt-later[high] weak/broken-hash[high] weak/broken-hash[medium] weak/des[critical] weak/key-size[critical] weak/triple-des[high]	racoon.conf (KAME)
 A43	found	weak/des[critical] weak/legacy-cipher[high] weak/rc4[high]	Kerberos settings with DES and RC4
 A44	found	protection/unencrypted-secret-key[high] weak/des[critical]	Kerberos key table with DES
-A45	found	quantum/signature[medium] weak/broken-hash[critical] weak/dsa[medium] weak/key-size[critical] weak/sha1-signature[high]	DNSSEC zone with RSAMD5, DSA and RSASHA1
+A45	found	quantum/signature[medium] weak/broken-hash[critical] weak/dsa[high] weak/key-size[critical] weak/sha1-signature[high]	DNSSEC zone with RSAMD5, DSA and RSASHA1
 A46	found	protection/unencrypted-secret-key[high] weak/broken-hash[medium]	BIND key for updates, HMAC-MD5
 A47	found	weak/protocol-version[high] weak/rc4[high]	Wi-Fi client with WEP and TKIP
 A48	found	weak/protocol-version[high] weak/rc4[high]	Wi-Fi access point with TKIP
@@ -93,7 +93,7 @@ A77	found	weak/broken-hash[medium] weak/rc4[high]	Visual Basic 6 source (CryptoA
 A78	found	protection/unencrypted-private-key[high] quantum/public-key[medium] weak/key-size[critical]	key pasted into old source code
 A79	found	weak/legacy-cipher[low] weak/sha1-signature[medium]	openssl.cnf that allows signatures over SHA-1
 A80	found	quantum/public-key[medium]	policy of Sequoia PGP
-A81	found	weak/dsa[medium] weak/key-size[high] weak/sha1-signature[medium]	policy of Sequoia for packages, with SHA-1 and DSA
+A81	found	weak/dsa[high] weak/key-size[high] weak/sha1-signature[medium]	policy of Sequoia for packages, with SHA-1 and DSA
 A82	found	-	list of modules of NSS (pkcs11.txt)
 B01	found	quantum/harvest-now-decrypt-later[high] weak/protocol-version[high] weak/triple-des[high]	Tomcat server.xml, new style
 B02	found	quantum/harvest-now-decrypt-later[high] weak/protocol-version[high] weak/triple-des[high]	Spring Boot properties

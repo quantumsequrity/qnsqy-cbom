@@ -40,7 +40,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The pages of which only the commands with a text below them are run.
 SHOWN = ["README.md", "docs/FEATURES.md", "docs/AI-AGENTS.md", "docs/COMPARISON.md"]
-PAGES = [*SHOWN, "docs/GUIDE.md", "docs/PIPELINES.md", "docs/OUTPUT.md", "docs/BENCHMARK.md"]
+PAGES = [*SHOWN, "docs/GUIDE.md", "docs/PIPELINES.md", "docs/OUTPUT.md", "docs/BENCHMARK.md", "docs/P-256.md"]
 TIME = "1797940800"  # 2026-12-22 12:00:00 UTC
 LEFT_OUT = "[...]"
 

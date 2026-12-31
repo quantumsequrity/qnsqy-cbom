@@ -377,6 +377,7 @@ pub(super) fn comparison() -> Value {
             )])),
         ),
         ("next_offset?", count()),
+        ("judged_again?", text()),
         ("about_the_files", text()),
         ("scan_behind_old", coverage()),
         ("scan_behind_new", coverage()),

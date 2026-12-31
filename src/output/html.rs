@@ -31,12 +31,12 @@ pub(crate) const STYLE: &str = "
 @media print{:root{--bg:#ffffff;--fg:#000000;--muted:#333333;--line:#999999;--panel:#ffffff}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-main{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+main{max-width:1640px;margin:0 auto;padding:28px 20px 60px}
 h1{font-size:26px;margin:0 0 6px}
 h2{font-size:19px;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 p{margin:6px 0}
 .sub,.note{color:var(--muted)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:18px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 0}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
 .tile b{display:block;font-size:24px;line-height:1.2}
 .tile span{color:var(--muted);font-size:13px}
@@ -47,19 +47,27 @@ td.num{text-align:right;white-space:nowrap}
 td.where,div.where{color:var(--muted);font-size:13px}
 td.where{word-break:break-all}
 td:last-child,.findings td,.assets td,code{overflow-wrap:anywhere}
-.findings,.assets{table-layout:fixed}
 .findings th:first-child{width:86px}
 .assets th:first-child{width:128px}
-.findings th:nth-child(2),.assets th:nth-child(2){width:40%}
 .assets th:nth-child(3){width:96px}
-@media (max-width:640px){td{overflow-wrap:anywhere}.assets{table-layout:auto}}
+.findings th:nth-child(2),.assets th:nth-child(2){width:1%}
+.name{width:max-content;max-width:min(560px,34vw)}
 .sev{display:inline-block;min-width:64px;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
 .critical{color:var(--critical)}.high{color:var(--high)}.medium{color:var(--medium)}.low{color:var(--low)}.info{color:var(--info)}
+.bars{width:55%}
 .bar{display:block;height:8px;border-radius:4px;background:var(--line);min-width:2px}
 .do{margin-top:4px}
 .src{color:var(--muted);font-size:12px;margin-top:3px}
 code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media (min-width:1500px){body{font-size:17px}h1{font-size:30px}h2{font-size:21px}table{font-size:16px}
+th,td.where,div.where,.tile span,.src,code,footer{font-size:14px}.sev{font-size:13px}
+.findings th:first-child{width:96px}.assets th:first-child{width:150px}.assets th:nth-child(3){width:140px}}
+@media (max-width:640px){td{overflow-wrap:anywhere}.name{width:auto;max-width:none}.bars{width:30%}
+:is(.findings,.assets),:is(.findings,.assets) :is(tbody,tr,td){display:block}
+:is(.findings,.assets) tr:has(th){display:none}
+:is(.findings,.assets) tr{padding:12px 0;border-bottom:1px solid var(--line)}
+:is(.findings,.assets) td{border:0;padding:2px 0}}
 ";
 
 /// A text as it may stand in the page: the five characters that have a
@@ -249,7 +257,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
         let _ = writeln!(
             out,
             "<h2>Algorithms against a quantum computer</h2>\n<table>\n<tr><th>Standing</th><th>Algorithms</th><th \
-             style=\"width:40%\"></th></tr>"
+             class=\"bars\"></th></tr>"
         );
         for (state, n) in &quantum {
             let width = (n * 100 / most).max(1);
@@ -284,7 +292,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
             let (places, rest) = super::places::of(inv, f).named();
             let _ = write!(
                 out,
-                "<tr><td><span class=\"sev {0}\">{0}</span></td><td>{1}",
+                "<tr><td><span class=\"sev {0}\">{0}</span></td><td><div class=\"name\">{1}",
                 f.severity.as_str(),
                 esc(&f.asset_name)
             );
@@ -294,7 +302,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
             if let Some(state) = super::state::said_of(inv, &f.asset) {
                 let _ = write!(out, "<div class=\"where\">{}</div>", esc(&state));
             }
-            let _ = write!(out, "</td><td>{}", esc(&f.message));
+            let _ = write!(out, "</div></td><td>{}", esc(&f.message));
             if !f.advice.is_empty() && *category != Category::PostQuantum {
                 let _ = write!(out, "<div class=\"do\"><b>Do:</b> {}</div>", esc(&f.advice));
             }
@@ -341,7 +349,7 @@ pub fn report(inv: &Inventory, timestamp: &str) -> String {
         });
         let _ = write!(
             out,
-            "<tr><td>{}</td><td>{}{state}</td><td>{}</td><td class=\"where\">{}",
+            "<tr><td>{}</td><td><div class=\"name\">{}{state}</div></td><td>{}</td><td class=\"where\">{}",
             kind_label(asset),
             esc(&asset.name),
             esc(asset.basis.as_str()),
@@ -618,6 +626,25 @@ mod tests {
         }
         // The same inventory gives the same page.
         assert_eq!(page, report(&inv, "2027-01-15T08:00:00Z"));
+    }
+
+    #[test]
+    fn a_name_and_its_places_stand_in_one_box() {
+        let inv = inventory();
+        let page = report(&inv, "2027-01-15T08:00:00Z");
+        // The box is as wide as the longest of them, and what to do gets the
+        // rest of the page. One for each finding and one for each asset.
+        assert_eq!(
+            page.matches("<td><div class=\"name\">").count(),
+            inv.findings.len() + inv.len()
+        );
+        // The place stands in the box, not behind it.
+        let place = "keys/&lt;script&gt;alert(1)&lt;/script&gt;.pem:3";
+        assert!(page.contains(&format!(
+            "<div class=\"where\">{place}</div></div></td><td>"
+        )));
+        // Every box is closed.
+        assert_eq!(page.matches("<div").count(), page.matches("</div>").count());
     }
 
     #[test]

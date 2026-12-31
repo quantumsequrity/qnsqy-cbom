@@ -34,7 +34,9 @@ The CycloneDX registry of algorithm families differs between the 1.7 release and
 
 | Document | What is taken from it |
 |---|---|
-| NIST IR 8547, Transition to Post-Quantum Cryptography Standards | Which classical public-key algorithms are deprecated after 2030 and disallowed after 2035 (its tables 2 and 4), the end of SHA-1 and of the hash functions with 112 bits of security in 2030 (section 4.1.3 and note 4), and the categories of the hash functions (table 8) |
+| NIST, [Cryptographic Algorithm Transitions](https://csrc.nist.gov/projects/crypto-transitions), 30 December 2026, with its data `crypto-status.json` | From when on each algorithm is deprecated and disallowed, by its curve, size, group and hash function. "The statuses and dates on this page supersede the transition guidelines in SP 800-131A and NIST IR 8547." A test compares every row that the tool can express with what it says |
+| ODNI, ONCD, NSA, CISA and NIST, [joint statement on post-quantum cryptography](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/), 30 December 2026 | That DSA, the Diffie-Hellman groups 22, 23 and 24 and cryptography on pairings "should be mitigated immediately", and that curves over a prime field other than P-384 and P-521, such as Curve25519, are to be left on an accelerated timeline |
+| NIST IR 8547, Transition to Post-Quantum Cryptography Standards | The categories of the hash functions (table 8). Its dates are superseded |
 | Executive Order 14412, section 4(b); OMB M-26-15 (appendix A, section 4, and note 13) | The dates for high value assets and high impact systems of US federal agencies, what they ask of TLS 1.3, and that an algorithm that is not known is to be named as such |
 | NIST FIPS 203, FIPS 204, FIPS 205 | The names, parameter sets and security categories of ML-KEM, ML-DSA and SLH-DSA |
 | NIST SP 800-208; RFC 8554; RFC 8391 | LMS, HSS, XMSS and XMSS^MT parameter sets. No security strength figure is stated for them |
@@ -58,7 +60,7 @@ The CycloneDX registry of algorithm families differs between the 1.7 release and
 | RFC 2409, section 6; RFC 3526; RFC 5114, section 2; RFC 7919, appendix A | The primes and generators by which parameters and keys for Diffie-Hellman that stand without a name are known as one of these groups |
 | RFC 8017, section 3.1; PKCS #3; RFC 3279, sections 2.2.2, 2.2.3 and 2.3.3; OpenSSL, `crypto/dh/dh_asn1.c` and `crypto/ffc/ffc_dh.c` | How an RSA public key is told from parameters for Diffie-Hellman and from a signature of DSA or ECDSA, the two forms of the parameters, and that a named group needs its own generator |
 | NIST CMVP lists of approved security functions and key establishment methods (SP 800-140C, SP 800-140D), read on 8 October 2026 | The `fips` property of an algorithm. It names the algorithm, not a validated implementation |
-| NIST FIPS 180-4, FIPS 186-5, FIPS 197 and FIPS 202; SP 800-186; SP 800-38A with its Addendum on ciphertext stealing, SP 800-38B and SP 800-38D; SP 800-56A Rev. 3 | Which hash functions, signatures, curves, ciphers and their modes, authentication codes and key agreement schemes are approved. SP 800-56A Rev. 3, section 5.5.1.1 and appendix D: which groups of Diffie-Hellman |
+| NIST FIPS 180-4, FIPS 186-5, FIPS 197 and FIPS 202; SP 800-186; SP 800-38A with its Addendum on ciphertext stealing, SP 800-38B and SP 800-38D; SP 800-56A Rev. 3 | Which hash functions, signatures, curves, ciphers and their modes, authentication codes and key agreement schemes are approved. SP 800-56A Rev. 3, section 5.5.1.1 and appendix D: which groups of Diffie-Hellman and which curves, and that X25519 and X448 are not among them |
 | NIST FIPS 198-1; SP 800-56B Rev. 2, section 5.1; FIPS 204, sections 3.7 and 5.4; FIPS 205, section 10.2 | The hash functions with which HMAC, RSA-OAEP key transport and the pre-hash signatures HashML-DSA and HashSLH-DSA are approved |
 | FIPS 140-3 Implementation Guidance, D.S | What it asks of a combination of a post-quantum and a classical algorithm. The tool quotes it and judges no module |
 | RFC 7693, sections 2.1 and 4; the page of the authors of Whirlpool | The sizes of BLAKE2b and BLAKE2s, and the strengths of BLAKE2b-512, BLAKE2s-256 and Whirlpool |
@@ -86,7 +88,9 @@ The CycloneDX registry of algorithm families differs between the 1.7 release and
 | OpenSSL FIPS 2.0, `fips_drbg_selftest.c` | The curves of Dual_EC_DRBG (P-256, P-384 and P-521), each with its hashes |
 | RFC 8017, appendix A.2; RFC 5758, section 3.2; RFC 3279, section 2.2.2 | The object identifiers of signatures with RSA, ECDSA and DSA |
 | RFC 3279, section 2.3.5; RFC 5480, section 2.1.1; SEC 2 version 2; RFC 5639 | Curves that a key writes out by their numbers |
-| SEC 2 version 2; ANSI X9.62; RFC 5639; WAP-261-WTLS, by `crypto/ec/ec_curve.c` of OpenSSL and the list `std-curves` | The size of a curve that is known by its name only |
+| SEC 2 version 2; ANSI X9.62; RFC 5639; WAP-261-WTLS, by `crypto/ec/ec_curve.c` of OpenSSL and the list `std-curves`; RFC 2409, sections 6.3 and 6.4 | The size of a curve that is known by its name only |
+| RFC 5114, sections 2.4 to 2.8 | Which curves CycloneDX means by the names of IKE, such as `oakley/256-bit Random ECP Group` for P-256 |
+| RFC 9367, section 6.1.2, with RFC 4357 and RFC 7836 | That the groups GC256A to GC512C of TLS are elliptic curves over a prime field |
 | RFC 3279, sections 2.3.2 and 2.3.3 | The parameters of DSA (p, q, g) and of X9.42 Diffie-Hellman (p, g, q) |
 | RFC 10073; draft-ietf-lamps-pq-composite-kem-23; IANA, SMI Security for PKIX Algorithms | Composite ML-DSA and composite ML-KEM |
 | RFC 2246, 5246, 8446 | What the parts of a TLS cipher suite are |

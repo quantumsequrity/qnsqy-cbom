@@ -1,11 +1,15 @@
 //! The `scan` command.
 
 use super::outputs::Outputs;
-use super::{format_of, out, read_json, say_left_out, threshold_from, time_from, ScanArgs};
+use super::{
+    format_of, out, read_json, read_sbom_and_sum, say_judged_again, say_left_out, threshold_from,
+    time_from, ScanArgs,
+};
 use crate::assess::policy;
 use crate::diff::{self, Comparison};
 use crate::error::{exit, Error, Result};
 use crate::fsio;
+use crate::ingest::judge_again;
 use crate::limits::Watch;
 use crate::merge::{self, MergeOptions, SbomFormat};
 use crate::model::{Inventory, Severity};
@@ -121,7 +125,7 @@ pub fn run(args: &ScanArgs) -> Result<u8> {
     let sbom = match &args.sbom {
         Some(path) => {
             let name = path.display().to_string();
-            let mut doc = read_json(path)?;
+            let (mut doc, _) = read_sbom_and_sum(path)?;
             let secrets = crate::handed_on::clean(&mut doc);
             if !args.quiet {
                 say_left_out(&name, secrets);
@@ -135,7 +139,14 @@ pub fn run(args: &ScanArgs) -> Result<u8> {
     let baseline = match &args.baseline {
         Some(path) => {
             let name = path.display().to_string();
-            Some(CryptoParts::from_document(&read_json(path)?, &name)?)
+            let mut doc = read_json(path)?;
+            // What NIST changed since is not new in the files. A baseline
+            // that cannot be judged again is compared as it is.
+            let timestamp = rfc3339(time).unwrap_or_default();
+            if judge_again(&mut doc, &name, &timestamp).unwrap_or(false) && !args.quiet {
+                say_judged_again(&name);
+            }
+            Some(CryptoParts::from_document(&doc, &name)?)
         }
         None => None,
     };

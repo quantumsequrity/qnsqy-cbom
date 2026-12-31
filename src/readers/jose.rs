@@ -2047,10 +2047,10 @@ mod tests {
         for (alg, len, want) in [
             ("HS256", 8, "64-bit secret key | HMAC-SHA-256 |  | weak/key-size"),
             ("HS256", 13, "104-bit secret key | HMAC-SHA-256 |  | weak/key-size"),
-            ("HS256", 14, "112-bit secret key | HMAC-SHA-256 | HS256 asks for a key of at least 256 bits, and this key has 112 | "),
+            ("HS256", 14, "112-bit secret key | HMAC-SHA-256 | HS256 asks for a key of at least 256 bits, and this key has 112 | lifecycle/hash-function-ends"),
             ("HS512", 32, "256-bit secret key | HMAC-SHA-512 | HS512 asks for a key of at least 512 bits, and this key has 256 | "),
             ("HS256", 32, "256-bit secret key | HMAC-SHA-256 |  | "),
-            ("HS1", 5, "40-bit secret key | HMAC-SHA-1 |  | lifecycle/hash-function-ends weak/key-size"),
+            ("HS1", 5, "40-bit secret key | HMAC-SHA-1 |  | weak/key-size"),
             ("dir", 8, "64-bit secret key | - |  | weak/key-size"),
             ("dir", 32, "256-bit secret key | - |  | "),
             ("FOO", 8, "64-bit secret key | - | the algorithm FOO of a symmetric key | review/not-identified weak/key-size"),

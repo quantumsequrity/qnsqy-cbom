@@ -1,6 +1,6 @@
 [package]
 name = "qnsqy-cbom"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 # The oldest Rust that builds it. The library `time` sets it: its versions
 # before 0.3.47 have the security notice RUSTSEC-2026-0009, and from there on

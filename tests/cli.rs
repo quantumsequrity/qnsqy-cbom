@@ -587,12 +587,171 @@ fn a_plan_is_made_from_a_cbom_in_three_forms() {
         "--migration-years",
         "5",
     ]);
-    assert!(text(&with.stdout).contains("6 years too long"));
+    assert!(text(&with.stdout).contains("9 years too long"));
 
     // The input is not a CBOM.
     let other = dir.path().join("other.json");
     fs::write(&other, "{}").unwrap();
     assert_eq!(code(&run(&["plan", other.to_str().unwrap()])), 5);
+}
+
+/// The servers without any post-quantum key exchange come before the one that
+/// offers a hybrid already, and among them X25519 on its own comes first: NIST
+/// does not allow it for new keys today.
+#[test]
+fn a_plan_begins_with_the_servers_that_have_no_hybrid() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("servers");
+    for (server, offers) in [
+        ("a", "curve25519-sha256"),
+        ("b", "diffie-hellman-group16-sha512,ecdh-sha2-nistp384"),
+        ("c", "mlkem768x25519-sha256,ecdh-sha2-nistp256"),
+        ("d", "mlkem768x25519-sha256,curve25519-sha256"),
+        ("e", "ecdh-sha2-nistp256"),
+    ] {
+        let folder = root.join(server).join("etc/ssh");
+        fs::create_dir_all(&folder).unwrap();
+        let line = format!("KexAlgorithms {offers}\n");
+        fs::write(folder.join("sshd_config"), line).unwrap();
+    }
+    fs::write(
+        root.join("main.go"),
+        "package main\n\nimport \"crypto/tls\"\n\nfunc settings() *tls.Config {\n\treturn \
+         &tls.Config{\n\t\tMinVersion:       tls.VersionTLS12,\n\t\tCurvePreferences: \
+         []tls.CurveID{tls.X25519, tls.CurveP256},\n\t}\n}\n",
+    )
+    .unwrap();
+    let cbom = dir.path().join("servers.cbom.json");
+    let plan = dir.path().join("plan.json");
+    let (root, cbom) = (root.to_str().unwrap(), cbom.to_str().unwrap());
+    assert_eq!(code(&run(&["scan", root, "-q", "-o", cbom])), 0);
+    let made = run(&["plan", cbom, "-q", "-o", plan.to_str().unwrap()]);
+    assert_eq!(code(&made), 0, "{}", text(&made.stderr));
+    let order: Vec<String> = json(&plan)["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|step| step["stage"] == "secrecy")
+        .map(|step| {
+            let place = step["places"][0].as_str().unwrap();
+            place.split(['/', ':']).next().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(order, ["main.go", "a", "e", "b", "d", "c"]);
+}
+
+/// A command that reads a CBOM says so when it gets the folder itself, and
+/// shows the command that makes one.
+#[test]
+fn a_folder_in_place_of_a_cbom_gets_the_way_to_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let root = root.to_str().unwrap();
+    for args in [
+        &["plan", root][..],
+        &["assess", root],
+        &["validate", root],
+        &["merge", "--join", root, root],
+        &["diff", root, root],
+        &["scan", root, "--baseline", root],
+    ] {
+        let answer = run(args);
+        assert_eq!(code(&answer), 5, "{args:?}");
+        let said = text(&answer.stderr);
+        assert!(said.contains("is a folder"), "{args:?}: {said}");
+        let way = format!("qnsqy-cbom scan {root} --output cbom.json");
+        assert!(said.contains(&way), "{args:?}: {said}");
+    }
+    // The same for a file that somebody wants to have looked at.
+    let settings = dir.path().join("tree/etc/nginx.conf");
+    let settings = settings.to_str().unwrap();
+    for command in ["plan", "assess", "validate"] {
+        let answer = run(&[command, settings]);
+        assert_eq!(code(&answer), 5, "{command}");
+        let said = text(&answer.stderr);
+        let way = format!("qnsqy-cbom scan {settings} --output cbom.json");
+        assert!(said.contains(&way), "{command}: {said}");
+    }
+    // A list that is broken is no such file.
+    let broken = dir.path().join("broken.json");
+    fs::write(&broken, "{\"bomFormat\": ").unwrap();
+    let said = text(&run(&["plan", broken.to_str().unwrap()]).stderr);
+    assert!(said.contains("not valid JSON"), "{said}");
+    assert!(!said.contains("qnsqy-cbom scan"), "{said}");
+    // A name with spaces stands in quotes, and one that a shell could read as
+    // something else is not repeated.
+    for (name, in_quotes) in [("my shop (2)", true), ("a $HOME b", false)] {
+        let folder = dir.path().join(name);
+        fs::create_dir(&folder).unwrap();
+        let folder = folder.to_str().unwrap();
+        let said = text(&run(&["plan", folder]).stderr);
+        let way = if in_quotes {
+            format!("qnsqy-cbom scan \"{folder}\" --output cbom.json")
+        } else {
+            "qnsqy-cbom scan FOLDER --output cbom.json".to_string()
+        };
+        assert!(said.contains(&way), "{said}");
+    }
+}
+
+/// Where an SBOM belongs, nobody is sent to scan one. A list in another form
+/// is told from a file that somebody wants to have looked at, and so is a CBOM
+/// that Windows PowerShell wrote with `>`.
+#[test]
+fn a_list_that_cannot_be_read_is_told_from_a_file_to_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tree");
+    tree(&root);
+    let utf_16 = |text: &str| -> Vec<u8> {
+        let units = std::iter::once(0xfeff).chain(text.encode_utf16());
+        units.flat_map(u16::to_le_bytes).collect()
+    };
+    let list = "{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.6\", \"version\": 1}\r\n";
+    let xml = "<?xml version=\"1.0\"?>\n<bom xmlns=\"http://cyclonedx.org/schema/bom/1.6\"/>\n";
+    let registry = "Windows Registry Editor Version 5.00\r\n";
+    let file = |name: &str, content: &[u8]| {
+        let path = dir.path().join(name);
+        fs::write(&path, content).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let arrow = file("arrow.json", &utf_16(list));
+    let marked = file("marked.json", format!("\u{feff}{list}").as_bytes());
+    let xml = file("bom.xml", xml.as_bytes());
+    let tags = file("sbom.spdx", b"SPDXVersion: SPDX-2.3\nSPDXID: a\n");
+    let server = file("server.xml", b"<Server port=\"8005\"/>\n");
+    let registry = file("tls.reg", &utf_16(registry));
+    let cbom = file("cbom.json", list.as_bytes());
+    let root = root.to_str().unwrap();
+
+    let sbom = "has to be a file in JSON: CycloneDX 1.4 to 1.7, or SPDX 2.2 or 2.3";
+    let form = "CycloneDX and SPDX are read in JSON only";
+    let mark = "begins with a byte order mark";
+    for (args, way) in [
+        (&["merge", root, &cbom][..], sbom),
+        (&["merge", &xml, &cbom], sbom),
+        (&["merge", "--link", &tags, &cbom], sbom),
+        (&["scan", root, "--sbom", root], sbom),
+        (&["scan", root, "--sbom", &server], sbom),
+        (&["scan", root, "--sbom", &marked], mark),
+        (&["plan", &xml], form),
+        (&["validate", &tags], form),
+        (&["merge", "--join", &xml, &cbom], form),
+        (&["plan", &arrow], mark),
+        (&["validate", &marked], mark),
+        (&["scan", root, "--baseline", &arrow], mark),
+    ] {
+        let answer = run(args);
+        assert_eq!(code(&answer), 5, "{args:?}");
+        let said = text(&answer.stderr);
+        assert!(said.contains(way), "{args:?}: {said}");
+        assert!(!said.contains("qnsqy-cbom scan"), "{args:?}: {said}");
+    }
+    for settings in [&server, &registry] {
+        let said = text(&run(&["plan", settings]).stderr);
+        let way = format!("qnsqy-cbom scan {settings} --output cbom.json");
+        assert!(said.contains(&way), "{said}");
+    }
 }
 
 #[test]
@@ -647,6 +806,293 @@ fn commands_that_write(root: &str, older: &str, report: &str) -> Vec<Vec<String>
     .iter()
     .map(|words| words.iter().map(|word| (*word).to_string()).collect())
     .collect()
+}
+
+/// A project without cryptography is a state to write down like any other: the
+/// next scan says what came. A list of somebody else, and one that is broken,
+/// stay refused.
+#[test]
+fn an_empty_list_of_this_tool_is_a_baseline_and_a_foreign_one_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let (tree, empty, later) = (path("tree"), path("empty.json"), path("later.json"));
+    fs::create_dir(&tree).unwrap();
+    fs::write(dir.path().join("tree/note.txt"), "hello\n").unwrap();
+    assert_eq!(code(&run(&["scan", &tree, "-q", "-o", &empty])), 0);
+    assert_eq!(json(Path::new(&empty))["components"], serde_json::json!([]));
+    let against = |baseline: &str| {
+        let words = ["scan", &tree, "--baseline", baseline, "--fail-on", "low"];
+        run(&[&words[..], &["-o", &later, "--force"]].concat())
+    };
+    let same = against(&empty);
+    assert_eq!(code(&same), 0, "{}", text(&same.stderr));
+    let compared = run(&["diff", &empty, &later]);
+    assert_eq!(code(&compared), 0, "{}", text(&compared.stderr));
+    // Then a key exchange comes in.
+    let config = "KexAlgorithms ecdh-sha2-nistp256\n";
+    fs::write(dir.path().join("tree/sshd_config"), config).unwrap();
+    let came = against(&empty);
+    assert_eq!(code(&came), 1, "{}", text(&came.stderr));
+    assert!(
+        text(&came.stderr).contains("0 gone"),
+        "{}",
+        text(&came.stderr)
+    );
+    let compared = run(&["diff", &empty, &later, "--fail-on", "low"]);
+    assert_eq!(code(&compared), 1, "{}", text(&compared.stderr));
+    let foreign = r#"{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"components":[]}"#;
+    for (name, content) in [
+        ("foreign.json", foreign),
+        ("broken.json", "{\"bomFormat\":\"CycloneDX\""),
+        ("nothing.json", ""),
+    ] {
+        let other = path(name);
+        fs::write(&other, content).unwrap();
+        for output in [against(&other), run(&["diff", &other, &later])] {
+            assert_eq!(code(&output), 5, "{name}: {}", text(&output.stderr));
+        }
+    }
+}
+
+/// What is said of Ed25519 with the dates of 30 December 2026.
+const DATES_OF_TODAY: &str = "NIST: deprecated since 30 December 2026, disallowed after 2027";
+
+/// Give a CBOM about Ed25519 the dates and the severity of version 1.2.0.
+fn as_version_1_2_0_wrote_it(path: &str) {
+    let written = fs::read_to_string(path).unwrap();
+    assert!(written.contains(DATES_OF_TODAY), "{written}");
+    let written = written
+        .replace(
+            DATES_OF_TODAY,
+            "NIST IR 8547: deprecated after 2030, disallowed after 2035",
+        )
+        .replace("[high]", "[medium]")
+        .replace(
+            "deprecated since 2026-12-30; disallowed after 2027",
+            "deprecated after 2030; disallowed after 2035",
+        );
+    let mut document: Value = serde_json::from_str(&written).unwrap();
+    for component in document["components"].as_array_mut().unwrap() {
+        if let Some(list) = component["properties"].as_array_mut() {
+            list.retain(|one| one["name"] != "qnsqy-cbom:nist-transition");
+        }
+    }
+    fs::write(path, document.to_string()).unwrap();
+}
+
+#[test]
+fn a_cbom_with_replaced_dates_of_nist_is_judged_again_for_what_is_made_from_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let tree = dir.path().join("tree");
+    fs::create_dir(&tree).unwrap();
+    fs::write(tree.join("sshd_config"), "HostKeyAlgorithms ssh-ed25519\n").unwrap();
+    let (new, old, sbom) = (path("new.json"), path("old.json"), path("sbom.json"));
+    let scan = |to: &str| {
+        let words = ["scan", tree.to_str().unwrap(), "--vulnerabilities", "-q"];
+        assert_eq!(code(&run(&[&words[..], &["-o", to]].concat())), 0);
+    };
+    scan(&new);
+    scan(&old);
+    as_version_1_2_0_wrote_it(&old);
+    fs::write(
+        &sbom,
+        r#"{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"components":[]}"#,
+    )
+    .unwrap();
+    let before = fs::read(&old).unwrap();
+    for words in [
+        vec!["assess", &old, "-f", "cyclonedx"],
+        vec!["merge", &sbom, &old],
+        vec!["merge", "--join", &old, &new],
+        vec!["merge", "--join", &new, &old],
+    ] {
+        let result = run(&words);
+        assert_eq!(code(&result), 0, "{words:?}: {}", text(&result.stderr));
+        let shown = text(&result.stdout);
+        // The sums in it can have the digits of a year by chance.
+        assert!(!shown.contains("after 2035"), "{words:?}: {shown}");
+        assert!(!shown.contains("after 2030"), "{words:?}: {shown}");
+        assert!(shown.contains(DATES_OF_TODAY), "{words:?}: {shown}");
+        assert!(shown.contains("\"qnsqy-cbom:nist-ir-8547\""), "{words:?}");
+        assert!(!shown.contains("quantum/signature [medium]"), "{words:?}");
+        let note = text(&result.stderr).contains("were made again");
+        assert_eq!(note, words[0] == "merge", "{words:?}");
+    }
+    // Nothing is said, and nothing done, where the dates are those of today.
+    let result = run(&["merge", &sbom, &new]);
+    assert!(!text(&result.stderr).contains("made again"));
+    assert_eq!(fs::read(&old).unwrap(), before);
+}
+
+#[test]
+fn what_nist_changed_is_nothing_new_beside_an_older_cbom() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let tree = dir.path().join("tree");
+    fs::create_dir(&tree).unwrap();
+    fs::write(tree.join("sshd_config"), "HostKeyAlgorithms ssh-ed25519\n").unwrap();
+    let (root, new, old) = (path("tree"), path("new.json"), path("old.json"));
+    assert_eq!(code(&run(&["scan", &root, "-q", "-o", &new])), 0);
+    assert_eq!(code(&run(&["scan", &root, "-q", "-o", &old])), 0);
+    as_version_1_2_0_wrote_it(&old);
+    let before = fs::read(&old).unwrap();
+    let scan = ["scan", &root, "--baseline", &old, "--fail-on", "low"];
+    // The files are the same: a pipeline that passed goes on to pass.
+    for words in [
+        &scan[..],
+        &["diff", &old, &new, "--fail-on", "low"],
+        &["diff", &new, &old, "--fail-on", "low"],
+    ] {
+        let result = run(words);
+        let shown = text(&result.stdout);
+        assert_eq!(code(&result), 0, "{words:?}: {shown}");
+        assert!(shown.contains("Findings: 0 new, 0 gone"), "{shown}");
+        assert!(shown.contains("0 new, 0 gone, 0 changed"), "{shown}");
+        let said = text(&result.stderr);
+        assert_eq!(said.matches("were made again").count(), 1, "{said}");
+        assert!(said.contains("old.json was judged by what NIST said before"));
+    }
+    let quiet = run(&[&scan[..], &["-q"]].concat());
+    assert_eq!((code(&quiet), text(&quiet.stderr)), (0, String::new()));
+    assert_eq!(fs::read(&old).unwrap(), before);
+    // Two older ones are compared as they are, and nothing is said.
+    let both = run(&["diff", &old, &old]);
+    assert!(text(&both.stdout).contains("Findings: 0 new, 0 gone"));
+    assert!(both.stderr.is_empty(), "{}", text(&both.stderr));
+    // What is new in the files is new, and alone.
+    fs::write(tree.join("nginx.conf"), "ssl_protocols SSLv3;\n").unwrap();
+    let changed = run(&scan);
+    assert_eq!(code(&changed), 1);
+    let shown = text(&changed.stdout);
+    assert!(shown.contains("New findings"), "{shown}");
+    let compared = shown.split("Compared with the baseline").nth(1).unwrap();
+    assert!(!compared.contains("Ed25519"), "{compared}");
+}
+
+#[test]
+fn an_older_cbom_without_a_date_is_judged_again_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    // DSA had no date to come before either, but it was less severe.
+    for (name, line, raised) in [
+        ("dsa", "HostKeyAlgorithms ssh-dss\n", true),
+        ("aes", "Ciphers aes256-ctr\n", false),
+    ] {
+        let tree = dir.path().join(name);
+        fs::create_dir(&tree).unwrap();
+        fs::write(tree.join("sshd_config"), line).unwrap();
+        let (root, new, old) = (path(name), path("new.json"), path("old.json"));
+        for to in [&new, &old] {
+            assert_eq!(code(&run(&["scan", &root, "-q", "--force", "-o", to])), 0);
+        }
+        let mut document = json(Path::new(&old));
+        let version = &mut document["metadata"]["tools"]["components"][0]["version"];
+        assert_eq!(*version, env!("CARGO_PKG_VERSION"));
+        // Whatever became of the version: nothing says that a version made it
+        // which knows the dates of today.
+        for made_by in [
+            Some("1.2.0"),
+            Some("1.2"),
+            Some("1.2.0-rc1"),
+            Some("next"),
+            None,
+        ] {
+            let tool = &mut document["metadata"]["tools"]["components"][0];
+            tool.as_object_mut().unwrap().remove("version");
+            if let Some(version) = made_by {
+                tool["version"] = Value::from(version);
+            }
+            let written = document.to_string();
+            assert_eq!(written.contains("weak/dsa [high]"), raised, "{written}");
+            assert!(!written.contains("nist-"), "{written}");
+            fs::write(
+                &old,
+                written.replace("weak/dsa [high]", "weak/dsa [medium]"),
+            )
+            .unwrap();
+            for words in [
+                &["scan", &root, "--baseline", &old, "--fail-on", "low"][..],
+                &["diff", &old, &new, "--fail-on", "low"],
+                &["merge", "--join", &old, &new],
+            ] {
+                let result = run(words);
+                let (shown, said) = (text(&result.stdout), text(&result.stderr));
+                let what = format!("{words:?}, version {made_by:?}");
+                assert_eq!(code(&result), 0, "{what}: {shown}");
+                assert!(!shown.contains("weak/dsa [medium]"), "{what}: {shown}");
+                if words[0] != "merge" {
+                    assert!(shown.contains("Findings: 0 new, 0 gone"), "{what}: {shown}");
+                }
+                assert_eq!(said.contains("were made again"), raised, "{what}: {said}");
+            }
+        }
+    }
+}
+
+/// The parameters of a key on the curves 1, 3, 8 and 9 of WTLS, by their
+/// object identifiers (2.23.43.1.4.1 and so on).
+#[test]
+fn a_curve_that_only_wtls_names_is_judged_from_an_older_cbom_as_from_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let sbom = path("sbom.json");
+    fs::write(
+        &sbom,
+        r#"{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"components":[]}"#,
+    )
+    .unwrap();
+    for (curve, number) in [
+        ("wtls1", "BgVnKwEEAQ=="),
+        ("wtls3", "BgVnKwEEAw=="),
+        ("wtls8", "BgVnKwEECA=="),
+        ("wtls9", "BgVnKwEECQ=="),
+    ] {
+        let tree = dir.path().join(curve);
+        fs::create_dir(&tree).unwrap();
+        fs::write(
+            tree.join("a.pem"),
+            format!("-----BEGIN EC PARAMETERS-----\n{number}\n-----END EC PARAMETERS-----\n"),
+        )
+        .unwrap();
+        for form in ["cyclonedx-1.6", "cyclonedx-1.7"] {
+            let (root, new, old) = (path(curve), path("new.json"), path("old.json"));
+            let words = ["scan", &root, "-q", "--force", "-f", form, "-o", &new];
+            assert_eq!(code(&run(&words)), 0);
+            let mut document = json(Path::new(&new));
+            let found = document["components"][0]["properties"].clone();
+            assert!(found.to_string().contains("weak/curve [high]"), "{found}");
+            document["metadata"]["tools"]["components"][0]["version"] = Value::from("1.2.0");
+            fs::write(&old, document.to_string()).unwrap();
+            let words = ["scan", &root, "--baseline", &old, "--fail-on", "low"];
+            let compared = run(&words);
+            let shown = text(&compared.stdout);
+            assert_eq!(code(&compared), 0, "{curve}, {form}: {shown}");
+            assert!(shown.contains("Findings: 0 new, 0 gone"), "{shown}");
+            assert!(!text(&compared.stderr).contains("were made again"));
+            // What is made from the older list says of the key what the scan says.
+            for words in [
+                &["assess", &old, "-f", form][..],
+                &["merge", &sbom, &old],
+                &["merge", "--join", &old, &new],
+            ] {
+                let result = run(words);
+                assert_eq!(code(&result), 0, "{words:?}: {}", text(&result.stderr));
+                let made: Value = serde_json::from_slice(&result.stdout).unwrap();
+                let made = made["components"].as_array().unwrap().iter();
+                let made = made
+                    .filter(|one| one["name"] == document["components"][0]["name"])
+                    .map(Value::to_string)
+                    .collect::<String>();
+                for one in found.as_array().unwrap() {
+                    let name = one["name"].as_str().unwrap();
+                    if name.ends_with(":finding") || name.contains(":fips") {
+                        assert!(made.contains(&one.to_string()), "{words:?}: {one} {made}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]

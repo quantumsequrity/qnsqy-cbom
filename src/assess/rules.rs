@@ -22,7 +22,7 @@ pub static RULES: &[Rule] = &[
     r("lifecycle/expired-certificate", "An expired certificate"),
     r(
         "lifecycle/hash-function-ends",
-        "SHA-1 or a hash function with 112 bits of security, which NIST ends with the year 2030",
+        "SHA-1, a hash function with 112 bits of security or an HMAC key below 128 bits, which NIST ends with the year 2030",
     ),
     r(
         "lifecycle/library-support-ended",
@@ -125,6 +125,10 @@ pub static RULES: &[Rule] = &[
     ),
     r("weak/curve", "A weak elliptic curve"),
     r("weak/des", "Single DES"),
+    r(
+        "weak/dh-group",
+        "A Diffie-Hellman group that is no safe-prime group",
+    ),
     r("weak/dsa", "DSA"),
     r("weak/ecb", "A block cipher in ECB mode"),
     r("weak/export-cipher", "Export cipher suites"),

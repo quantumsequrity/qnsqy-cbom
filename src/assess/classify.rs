@@ -9,8 +9,6 @@ use crate::model::{
     Severity,
 };
 
-/// The source of the transition dates.
-pub const IR_8547: &str = "NIST IR 8547, Tables 2 and 4";
 /// The source of today's minimum strengths.
 pub const SP_800_131A: &str = "NIST SP 800-131A Rev. 2";
 
@@ -300,7 +298,7 @@ pub fn quantum_of(asset: &Asset) -> Option<Quantum> {
 /// for a curve it holds only by its name (secp160r1, sect163k1,
 /// brainpoolP192r1) the number in that name, and the size that a file states
 /// without a curve (`EC 256 bits`).
-fn curve_bits(spec: &AlgorithmSpec) -> Option<u32> {
+pub(super) fn curve_bits(spec: &AlgorithmSpec) -> Option<u32> {
     spec.curve.map(|curve| curve.field_bits()).or_else(|| {
         if matches!(
             spec.family,
@@ -319,7 +317,7 @@ fn curve_bits(spec: &AlgorithmSpec) -> Option<u32> {
 /// Whether a file states a key that gives less than 112 bits of security: a
 /// modulus below 2048 bits or a curve below 224 bits (SP 800-57 Part 1 Rev.
 /// 5, Table 2).
-fn below_112_bits(spec: &AlgorithmSpec) -> bool {
+pub(super) fn is_below_112_bits(spec: &AlgorithmSpec) -> bool {
     match spec.family {
         Family::Rsa | Family::Dsa | Family::Dh | Family::ElGamal => {
             spec.key_bits.is_some_and(|bits| bits < 2048)
@@ -328,29 +326,14 @@ fn below_112_bits(spec: &AlgorithmSpec) -> bool {
     }
 }
 
-/// The transition dates NIST IR 8547 gives for an algorithm: RSA, ECDSA,
-/// EdDSA, finite-field Diffie-Hellman and elliptic-curve Diffie-Hellman are
-/// deprecated after 2030 and disallowed after 2035. DSA and ElGamal are not
-/// in its tables, so no date is given for them. Its Tables 2 and 4 hold keys
-/// with ">= 112 bits of classical security strength": a shorter one is
-/// disallowed today (SP 800-131A Rev. 2, Tables 2 and 4), and a year to come
-/// would say that it is allowed until then.
+/// The transition dates that NIST gives for an algorithm, by its curve, size
+/// or group (`super::transitions`). `None` where NIST gives none, where the
+/// date goes by something that was not read, and for what is disallowed
+/// today: a year to come would say that it is allowed until then.
 #[must_use]
 pub fn deadline(spec: &AlgorithmSpec) -> Option<Deadline> {
-    if below_112_bits(spec) {
-        return None;
-    }
-    match spec.family {
-        Family::Rsa
-        | Family::Ec
-        | Family::Ecdsa
-        | Family::Ecdh
-        | Family::EdDsa
-        | Family::Xdh
-        | Family::Dh => Some(Deadline {
-            deprecated_after: Some(2030),
-            disallowed_after: Some(2035),
-        }),
+    match super::transitions::of(spec) {
+        Some(super::transitions::Transition::Dated(dates)) => Some(dates),
         _ => None,
     }
 }
@@ -461,13 +444,13 @@ pub struct Weakness {
 }
 
 /// The weakness of the mode ECB, for what is in it.
-fn ecb(what: &str) -> Weakness {
+fn ecb(what: &str, source: &'static str) -> Weakness {
     weakness(
         "weak/ecb",
         Severity::Medium,
         format!("{what} is in ECB mode, which shows which blocks of the data are equal."),
         "Use an authenticated mode such as GCM.",
-        "",
+        source,
         327,
     )
 }
@@ -490,15 +473,81 @@ fn weakness(
     }
 }
 
+/// The rule for a group of Diffie-Hellman that is no safe-prime group.
+pub(super) const GROUP_WITH_A_SUBGROUP: &str = "weak/dh-group";
+
 /// The rule for RSA encryption with the padding of PKCS #1 version 1.5.
 pub const RSA_ENCRYPTION_PADDING: &str = "weak/rsa-encryption-padding";
 
 /// What to do about a group of Diffie-Hellman that is too small.
-const LARGER_GROUP: &str = "Use a group of at least 2048 bits, or a curve such as P-256, and make \
-                            new keys where there are any; do not wait for the post-quantum move.";
+const LARGER_GROUP: &str = "Use a group of at least 2048 bits, or the curve P-384, and make new \
+                            keys where there are any; do not wait for the post-quantum move.";
 
 const SMALL_GROUP: &str = "NIST SP 800-131A Rev. 2, section 5, Table 4: a key agreement with \
                            fewer than 2048 bits is disallowed";
+
+/// The same, for a group of RFC 5114.
+const SMALL_GROUP_OF_RFC_5114: &str =
+    "NIST SP 800-131A Rev. 2, section 5, Table 4: a key agreement with fewer than 2048 bits is \
+     disallowed; ODNI, ONCD, NSA, CISA and NIST, joint statement on post-quantum cryptography, 30 \
+     December 2026: mitigate immediately";
+
+/// Why the groups 22, 23 and 24 are to be left.
+const GROUP_OF_RFC_5114: &str =
+    "NIST, Cryptographic Algorithm Transitions, 30 December 2026: finite-field DH with FIPS \
+     186-type parameters is disallowed; ODNI, ONCD, NSA, CISA and NIST, joint statement on \
+     post-quantum cryptography, 30 December 2026: mitigate immediately";
+
+/// Whether a specification names one of the groups 22, 23 and 24 of IKE.
+fn is_group_of_rfc_5114(spec: &AlgorithmSpec) -> bool {
+    spec.family == Family::Dh
+        && spec
+            .parameter_set
+            .as_deref()
+            .is_some_and(crate::knowledge::modp::has_a_small_subgroup)
+}
+
+/// The weakness of a curve made for pairings, where a name or a parameter
+/// set names one.
+fn of_a_pairing(curve: &str) -> Weakness {
+    weakness(
+        "weak/curve",
+        Severity::High,
+        format!(
+            "{curve} stands for cryptography on pairings. US agencies count it among the most \
+             vulnerable algorithms and ask to mitigate it immediately."
+        ),
+        "Replace it. For signatures use ML-DSA (FIPS 204) or SLH-DSA (FIPS 205). No standard of \
+         NIST has another scheme that does what pairings do.",
+        "ODNI, ONCD, NSA, CISA and NIST, joint statement on post-quantum cryptography, 30 December \
+         2026: mitigate immediately",
+        327,
+    )
+}
+
+/// The curve for pairings that an entry which was not read as a whole names,
+/// by its name or by the field for its curve. In a combination with a
+/// post-quantum algorithm it is not what the entry rests on.
+fn pairing_of_unread(spec: &AlgorithmSpec) -> Option<String> {
+    use super::transitions::{pairing_curve, pairing_curve_in_a_name};
+    let label = spec.label.as_deref()?;
+    let combined = spec
+        .pieces
+        .as_deref()
+        .is_some_and(|pieces| !post_quantum_uses(pieces).is_empty());
+    if combined {
+        return None;
+    }
+    match label.split_once(" (its field ") {
+        Some((name, field)) => pairing_curve_in_a_name(name).or_else(|| {
+            let (field, value) = field.split_once(" says ")?;
+            ["ellipticCurve", "curve", "parameterSetIdentifier"]
+                .contains(&field)
+                .then(|| pairing_curve(value.trim_end_matches(')')))?
+        }),
+        None => pairing_curve_in_a_name(label),
+    }
+}
 
 const USE_SHA2: &str = "Use SHA-256 or stronger.";
 const USE_AES: &str = "Use AES-256 in an authenticated mode, or ChaCha20-Poly1305.";
@@ -637,12 +686,11 @@ pub(super) fn of_a_signed_hash(digest: HashAlg) -> Option<Weakness> {
 }
 
 /// The hash functions in an algorithm that NIST ends with the year 2030:
-/// SHA-1 and those with 112 bits of security. NIST IR 8547 (October 2026),
-/// page 18: "NIST has a few symmetric cryptography standards at the 112-bit
-/// security level, which will be disallowed in 2030", which its Table 8 gives
-/// for SHA-224, SHA-512/224 and SHA3-224; and note 4: SHA-1 "will be
-/// disallowed for use in FIPS-validated cryptographic modules after 2030".
-/// SHA-1 in a signature is left out: it is weak today, and said so.
+/// SHA-1 and those with 112 bits of security (SHA-224, SHA-512/224 and
+/// SHA3-224). NIST, Cryptographic Algorithm Transitions: for applying
+/// protection "Deprecated through December 31, 2030; Disallowed beginning
+/// January 1, 2031". SHA-1 in a signature is left out: it is disallowed
+/// today, and said so.
 pub fn hashes_that_end(spec: &AlgorithmSpec) -> Vec<HashAlg> {
     // The parts of a name that is not read as a whole, and the readings of an
     // entry that contradicts itself, as in [`weaknesses`].
@@ -659,8 +707,13 @@ pub fn hashes_that_end(spec: &AlgorithmSpec) -> Vec<HashAlg> {
         })
         .filter(|piece| piece.family != Family::Unknown)
         .flat_map(hashes_that_end);
+    // A key of an HMAC below 112 bits is disallowed today, and said so: a year
+    // to come would say that it is allowed until then.
+    let disallowed_today =
+        spec.family == Family::Hmac && spec.key_bits.is_some_and(|bits| bits < 112);
     let own = crate::knowledge::strength::hash_of(spec)
         .or(spec.digest)
+        .filter(|_| !disallowed_today)
         .filter(|hash| match hash {
             HashAlg::Sha1 => stated_use(spec) != Use::Signature && spec.family != Family::Unknown,
             HashAlg::Sha224 | HashAlg::Sha512_224 | HashAlg::Sha3_224 => true,
@@ -670,6 +723,30 @@ pub fn hashes_that_end(spec: &AlgorithmSpec) -> Vec<HashAlg> {
     out.sort_by_key(|hash| hash.name());
     out.dedup();
     out
+}
+
+/// Whether a key of this size for this HMAC is one that NIST ends with the
+/// year 2030. NIST, Cryptographic Algorithm Transitions, HMAC with a key
+/// strength from 112 to 127 bits: acceptable until 31 December 2030, then
+/// disallowed for making a code. The size of a key is the most strength that
+/// it can have. With a hash function that ends in that year itself, or one
+/// that is not approved, there is another finding.
+#[must_use]
+pub fn hmac_key_ends(spec: &AlgorithmSpec, bits: u64) -> bool {
+    spec.family == Family::Hmac
+        && (112..128).contains(&bits)
+        && spec.digest.is_none_or(|hash| {
+            matches!(
+                hash,
+                HashAlg::Sha256
+                    | HashAlg::Sha384
+                    | HashAlg::Sha512
+                    | HashAlg::Sha512_256
+                    | HashAlg::Sha3_256
+                    | HashAlg::Sha3_384
+                    | HashAlg::Sha3_512
+            )
+        })
 }
 
 /// What speaks against RC2: its blocks always, and its short keys where the
@@ -767,7 +844,7 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
             .iter()
             .flat_map(|pieces| pieces.modes.iter())
             .filter(|mode| **mode == Mode::Ecb)
-            .map(|_| ecb("the cipher it names"));
+            .map(|_| ecb("the cipher it names", ""));
         // A component that contradicts itself keeps the weaknesses of the
         // reading it is identified by, and those of the readings of its
         // fields that name another algorithm.
@@ -844,7 +921,13 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
             Some(HashAlg::Sha1) => Some(sha1_signature(&spec.name())),
             _ => None,
         };
-        return said.into_iter().map(|(_, weak)| weak).chain(hash).collect();
+        let pairing = pairing_of_unread(spec).map(|curve| of_a_pairing(&curve));
+        return said
+            .into_iter()
+            .map(|(_, weak)| weak)
+            .chain(hash)
+            .chain(pairing)
+            .collect();
     }
     let mut out = Vec::new();
     let name = spec.name();
@@ -1042,10 +1125,12 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
         )),
         Family::Dsa => out.push(weakness(
             "weak/dsa",
-            Severity::Medium,
+            Severity::High,
             format!("{name}: DSA is no longer approved for making signatures."),
-            "Use ML-DSA (FIPS 204), or ECDSA or EdDSA until the move to post-quantum signatures.",
-            "FIPS 186-5 no longer approves DSA signature generation",
+            "Use ML-DSA (FIPS 204), or ECDSA on P-384 until the move to post-quantum signatures.",
+            "FIPS 186-5 no longer approves DSA signature generation; ODNI, ONCD, NSA, CISA and \
+             NIST, joint statement on post-quantum cryptography, 30 December 2026: mitigate \
+             immediately",
             327,
         )),
         Family::EvpBytesToKey => out.push(weakness(
@@ -1111,7 +1196,7 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
                  decrypt without the key (the attack of Bleichenbacher)."
             ),
             "Use RSA-OAEP with SHA-256, or a key agreement. OpenPGP has no other padding for RSA: \
-             there, use an encryption key on X25519.",
+             there, use an encryption key on P-384.",
             "RFC 8725, section 3.2; RFC 8017, sections 7 and 7.2; NIST SP 800-131A Rev. 2, Table \
              5: disallowed after 2023",
             780,
@@ -1170,12 +1255,27 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
                     } else {
                         "Replace the key now; do not wait for the post-quantum move."
                     },
-                    if of_a_group {
+                    if is_group_of_rfc_5114(spec) {
+                        SMALL_GROUP_OF_RFC_5114
+                    } else if of_a_group {
                         SMALL_GROUP
                     } else {
                         "NIST SP 800-131A Rev. 2, Table 2: at least 2048 bits (112 bits of \
                          security)"
                     },
+                    326,
+                ));
+            } else if is_group_of_rfc_5114(spec) {
+                out.push(weakness(
+                    GROUP_WITH_A_SUBGROUP,
+                    Severity::High,
+                    format!(
+                        "{name} is a group with a small subgroup (RFC 5114), and nobody has \
+                         published what its numbers were made from."
+                    ),
+                    "Use a safe-prime group such as modp3072 or ffdhe3072, or the curve P-384; do \
+                     not wait for the post-quantum move.",
+                    GROUP_OF_RFC_5114,
                     326,
                 ));
             }
@@ -1225,13 +1325,31 @@ pub fn weaknesses(spec: &AlgorithmSpec) -> Vec<Weakness> {
             "weak/curve",
             Severity::High,
             format!("{name} is on a curve below 224 bits."),
-            "Use a curve of at least 224 bits, such as P-256, and make new keys where there are any.",
+            "Use the curve P-384, and make new keys where there are any.",
             "NIST SP 800-131A Rev. 2: at least 224 bits (112 bits of security)",
             326,
         ));
     }
+    if let Some(weak) = spec
+        .parameter_set
+        .as_deref()
+        .filter(|_| matches!(spec.family, Family::Ec | Family::Ecdsa | Family::Ecdh))
+        .and_then(super::transitions::pairing_curve)
+        .map(|curve| of_a_pairing(&curve))
+    {
+        out.push(weak);
+    }
     if spec.mode == Some(Mode::Ecb) {
-        out.push(ecb(&name));
+        // The row of the table for ECB is about AES and Triple DES.
+        out.push(ecb(
+            &name,
+            if matches!(spec.family, Family::Aes | Family::TripleDes) {
+                "NIST, Cryptographic Algorithm Transitions, 30 December 2026: encryption in ECB is \
+                 disallowed"
+            } else {
+                ""
+            },
+        ));
     }
     // A combination that holds a pre-standard version (the Kyber groups of
     // TLS before ML-KEM) is pre-standard as well.
@@ -1265,6 +1383,24 @@ mod tests {
 
     fn rules(spec: &AlgorithmSpec) -> Vec<&'static str> {
         weaknesses(spec).iter().map(|w| w.rule).collect()
+    }
+
+    #[test]
+    fn a_pairing_beside_a_post_quantum_algorithm_is_no_weak_curve() {
+        let unread = |name: &str| {
+            let mut spec = AlgorithmSpec::new(Family::Unknown);
+            spec.label = Some(name.to_string());
+            spec.pieces = Some(Box::new(crate::knowledge::names::pieces(name)));
+            rules(&spec)
+        };
+        assert_eq!(unread("BLS12-381"), vec!["weak/curve"]);
+        assert!(unread("BLS12-381+ML-DSA-65").is_empty());
+        assert!(unread("ECDSA (its field ellipticCurve says bls/Bandersnatch)").is_empty());
+        assert_eq!(
+            unread("ECDSA (its field ellipticCurve says mnt/mnt2/1)"),
+            vec!["weak/curve"]
+        );
+        assert!(unread("ECDSA (its field mode says bls12-381)").is_empty());
     }
 
     #[test]
@@ -1309,7 +1445,11 @@ mod tests {
         let curve = AlgorithmSpec::new(Family::Ecdh).on(Curve::P192).ephemeral();
         for spec in [group(768), group(1024), curve] {
             let weak = &weaknesses(&spec)[0];
-            assert!(weak.advice.starts_with("Use a "), "{}", weak.advice);
+            assert!(
+                weak.advice.starts_with("Use a ") || weak.advice.starts_with("Use the curve P-384"),
+                "{}",
+                weak.advice
+            );
             assert!(!weak.advice.contains("Replace"), "{}", weak.advice);
         }
         for bits in [768, 1024] {
@@ -1354,7 +1494,9 @@ mod tests {
     }
 
     #[test]
-    fn dates_only_where_ir_8547_gives_them() {
+    fn dates_only_where_nist_gives_them() {
+        // Where the size, the curve or the group was not read, no date is
+        // picked. DSA is disallowed today, and X25519 has no row of its own.
         for family in [
             Family::Rsa,
             Family::Ecdsa,
@@ -1363,12 +1505,6 @@ mod tests {
             Family::Xdh,
             Family::Dh,
             Family::Ec,
-        ] {
-            let d = deadline(&AlgorithmSpec::new(family)).unwrap();
-            assert_eq!(d.deprecated_after, Some(2030));
-            assert_eq!(d.disallowed_after, Some(2035));
-        }
-        for family in [
             Family::Dsa,
             Family::ElGamal,
             Family::Aes,
@@ -1380,10 +1516,53 @@ mod tests {
                 "{family:?}"
             );
         }
+        let years = |name: &str| {
+            let spec = crate::knowledge::names::parse(name).expect(name);
+            deadline(&spec).map(|d| (d.deprecated_after.unwrap(), d.disallowed_after.unwrap()))
+        };
+        for (name, expected) in [
+            ("EC-P-224", Some((2026, 2027))),
+            ("ECDSA-P-256", Some((2026, 2027))),
+            ("ECDH-P-256", Some((2026, 2027))),
+            ("Ed25519", Some((2026, 2027))),
+            ("ECDSA-sect233r1", Some((2026, 2027))),
+            ("ECDH-sect283k1", Some((2026, 2027))),
+            ("ECDSA-sect409k1", Some((2026, 2032))),
+            ("ECDH-sect571r1", Some((2026, 2032))),
+            ("RSA-2048", Some((2028, 2032))),
+            ("RSA-4096", Some((2028, 2032))),
+            ("FFDH-modp2048", Some((2028, 2032))),
+            ("FFDHE-ffdhe3072", Some((2028, 2032))),
+            ("ECDSA-P-384", Some((2028, 2032))),
+            ("ECDH-P-521", Some((2028, 2032))),
+            ("Ed448", Some((2028, 2032))),
+            // "Such a curve takes the status for its security strength."
+            ("ECDSA-secp256k1", Some((2026, 2027))),
+            ("ECDSA-brainpoolP256r1", Some((2026, 2027))),
+            ("ECDSA-brainpoolP320r1", Some((2026, 2027))),
+            ("ECDSA-brainpoolP384r1", Some((2028, 2032))),
+            ("ECDSA-brainpoolP512r1", Some((2028, 2032))),
+            // That is said of signatures only.
+            ("ECDH-brainpoolP384r1", None),
+            ("X25519", None),
+            ("X448", None),
+            // Disallowed today.
+            ("FFDH-modp2048s256", None),
+            ("RSA-PKCS1-1.5-1024", None),
+            // The group was not read.
+            ("FFDH-2048", None),
+            ("X25519MLKEM768", None),
+        ] {
+            assert_eq!(years(name), expected, "{name}");
+        }
+        let encrypts = AlgorithmSpec::new(Family::Rsa)
+            .bits(2048)
+            .scheme(RsaScheme::Pkcs1v15Encryption);
+        assert_eq!(deadline(&encrypts), None);
     }
 
-    /// The tables of NIST IR 8547 hold keys of at least 112 bits of security:
-    /// a year for a shorter one would say that it is allowed until then.
+    /// A key of less than 112 bits of security is disallowed today: a year to
+    /// come would say that it is allowed until then.
     #[test]
     fn a_key_below_112_bits_has_no_year_to_come() {
         let read = |name: &str| crate::knowledge::names::parse(name).unwrap();
@@ -1402,16 +1581,13 @@ mod tests {
             assert!(deadline(&read(name)).is_none(), "{name}");
         }
         for name in [
-            "RSA",
             "RSA-2048",
             "RSA-4096",
-            "FFDH-2048",
             "ffdhe2048",
             "EC-P-224",
             "ECDSA-P-256",
             "EC-secp224k1",
             "Ed25519",
-            "X25519",
         ] {
             assert!(deadline(&read(name)).is_some(), "{name}");
         }

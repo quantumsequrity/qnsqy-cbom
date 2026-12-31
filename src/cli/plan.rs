@@ -8,7 +8,7 @@ use crate::error::{exit, Error, Result};
 use crate::ingest;
 use crate::limits::Limits;
 use crate::output::json_bytes;
-use crate::plan::{build, output, pages, Coverage, Scenario, YEAR_OF_IR_8547};
+use crate::plan::{build, output, pages, Coverage, Scenario, YEAR_OF_NIST};
 use crate::sandbox;
 use time::OffsetDateTime;
 
@@ -71,7 +71,7 @@ fn scenario(args: &PlanArgs, now_unix: i64) -> Result<Option<Scenario>> {
         start,
         data_years,
         migration_years,
-        horizon: args.horizon.unwrap_or(YEAR_OF_IR_8547),
+        horizon: args.horizon.unwrap_or(YEAR_OF_NIST),
         horizon_chosen: args.horizon.is_some(),
     }))
 }

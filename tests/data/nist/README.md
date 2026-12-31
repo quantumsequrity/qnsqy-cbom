@@ -1,0 +1,3 @@
+`crypto-status.json` is the data of the page "Cryptographic Algorithm Transitions" of NIST (<https://csrc.nist.gov/projects/crypto-transitions>, last updated on 30 December 2026), unchanged. It was fetched on 31 December 2026 from <https://csrc.nist.gov/csrc/media/Projects/crypto-transitions/data/crypto-status.json>. It is a work of the US Government and is not under copyright in the United States (17 U.S.C. 105).
+
+The test `src/assess/nist_table_tests.rs` compares every row of it with what this tool says. When NIST changes the file, put the changed copy here: the test then names what the tool has to say differently.

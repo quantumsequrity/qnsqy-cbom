@@ -58,7 +58,7 @@ Broken or weak today (4)
   [high] SSH settings: sshd_config
       at sshd_config:1
       FFDHE-modp1024 has a 1024-bit modulus, below the 2048-bit minimum.
-      Do: Use a group of at least 2048 bits, or a curve such as P-256, and make new keys where there are any; do not wait for the post-quantum move.
+      Do: Use a group of at least 2048 bits, or the curve P-384, and make new keys where there are any; do not wait for the post-quantum move.
   [high] SSH settings: sshd_config
       at sshd_config:1
       RC4-128 is a stream cipher whose keystream has known biases (RC4).

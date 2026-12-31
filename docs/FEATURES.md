@@ -144,7 +144,7 @@ Large files in them are read too, such as a program of 80 MB in a container imag
 
 1. Is it broken or weak today, whatever quantum computers do?
 2. Does it keep something secret with an algorithm that a large quantum computer breaks? Then a copy made today can be decrypted later (Harvest Now, Decrypt Later).
-3. Is it a signature under such an algorithm? Then a date governs it. The dates are those of NIST IR 8547, and beside them those that Executive Order 14412 sets for US federal agencies.
+3. Is it a signature under such an algorithm? Then a date governs it. The dates are those that NIST set on 30 December 2026 in its [Cryptographic Algorithm Transitions](https://csrc.nist.gov/projects/crypto-transitions), by curve and size, and beside them those that Executive Order 14412 sets for US federal agencies.
 
 **Things are linked.** Encrypted data is linked to the key that opens it, a certificate to that of its issuer, and a setting to the certificate and the key that it names, when both are in the same scan. So you see what has to be changed together.
 

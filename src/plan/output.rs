@@ -2,7 +2,7 @@
 //! (`pages`) are made of the same parts.
 
 use super::now::words as now_words;
-use super::{Coverage, Dependents, Impact, Plan, Scenario, Stage, Step, YEAR_OF_IR_8547};
+use super::{Coverage, Dependents, Impact, Plan, Scenario, Stage, Step, YEAR_OF_NIST};
 use crate::error::terminal;
 use crate::output::seen as table;
 use crate::output::tables::csv_cell;
@@ -149,8 +149,8 @@ pub fn scenario_words(plan: &Plan, s: &Scenario) -> Vec<String> {
     )];
     if !s.horizon_chosen {
         out.push(format!(
-            "No year was given with --horizon, so {YEAR_OF_IR_8547} stands there: the year after \
-             which NIST IR 8547 no longer allows RSA and elliptic curves. It is a date of policy, \
+            "No year was given with --horizon, so {YEAR_OF_NIST} stands there: the year after \
+             which NIST plans to disallow RSA and elliptic curves in general. It is a date of policy, \
              not a forecast."
         ));
     }

@@ -18,6 +18,7 @@
 use crate::about::system::cpe_form;
 use crate::assess::classify::{deadline, quantum, quantum_of};
 use crate::assess::fips;
+use crate::assess::transitions::as_property;
 use crate::knowledge::{names, oids, registry, strength};
 use crate::model::{
     AlgorithmAsset, AlgorithmSpec, Asset, AssetKind, CertificateAsset, Family, Finding, Function,
@@ -34,6 +35,12 @@ pub const PROPERTY_PREFIX: &str = "qnsqy-cbom:";
 /// The property that marks a component as written by this tool, so that a
 /// later merge into the same SBOM replaces it.
 pub const MANAGED_PROPERTY: &str = "qnsqy-cbom:managed";
+
+/// The property with the dates that NIST gives an algorithm.
+pub const NIST_DATES: &str = "nist-transition";
+/// The same dates under the only name that the property had up to version
+/// 1.2.0. It stays within version 1, for scripts that read it.
+pub const NIST_DATES_UP_TO_1_2_0: &str = "nist-ir-8547";
 
 /// The CycloneDX version to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -696,13 +703,9 @@ pub fn component(asset: &Asset, findings: &[&Finding], version: SpecVersion) -> 
             if let Some(bits) = a.spec.tag_bits {
                 properties.push(property(TAG_BITS, &bits.to_string()));
             }
-            if let Some(d) = deadline(&a.spec) {
-                if let (Some(dep), Some(dis)) = (d.deprecated_after, d.disallowed_after) {
-                    properties.push(property(
-                        "nist-ir-8547",
-                        &format!("deprecated after {dep}; disallowed after {dis}"),
-                    ));
-                }
+            if let Some(dates) = deadline(&a.spec).and_then(as_property) {
+                properties.push(property(NIST_DATES, &dates));
+                properties.push(property(NIST_DATES_UP_TO_1_2_0, &dates));
             }
         }
         AssetKind::Certificate(c) => put(

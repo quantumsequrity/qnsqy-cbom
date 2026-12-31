@@ -12,6 +12,7 @@
 
 use crate::error::terminal;
 use crate::model::Severity;
+use crate::output::cyclonedx::{NIST_DATES, NIST_DATES_UP_TO_1_2_0, PROPERTY_PREFIX};
 use crate::output::parts::{self, CryptoParts};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -211,6 +212,8 @@ fn sort_out(
 /// The properties of a component that are compared, by name.
 fn compared_properties(component: &Value) -> BTreeMap<&str, Vec<&str>> {
     let mut out: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // The dates of NIST are one fact, under two names or under one of them.
+    let mut under_the_old_name: Vec<&str> = Vec::new();
     for p in component
         .get("properties")
         .and_then(Value::as_array)
@@ -223,9 +226,15 @@ fn compared_properties(component: &Value) -> BTreeMap<&str, Vec<&str>> {
         ) else {
             continue;
         };
-        if !NOT_COMPARED.contains(&name) {
-            out.entry(name).or_default().push(value);
+        match name.strip_prefix(PROPERTY_PREFIX) {
+            Some(NIST_DATES_UP_TO_1_2_0) => under_the_old_name.push(value),
+            Some(NIST_DATES) => out.entry(NIST_DATES).or_default().push(value),
+            _ if NOT_COMPARED.contains(&name) => {}
+            _ => out.entry(name).or_default().push(value),
         }
+    }
+    if !under_the_old_name.is_empty() {
+        out.entry(NIST_DATES).or_insert(under_the_old_name);
     }
     out
 }
@@ -627,6 +636,39 @@ mod tests {
         };
         assert_eq!(findings(&make(3)).len(), 2);
         assert!(!differences(&make(3), &make(4)).is_empty());
+    }
+
+    #[test]
+    fn the_dates_of_nist_are_one_fact_under_both_names() {
+        let with = |name: Option<&str>, value: &str| {
+            let one = name.map(|name| json!({ "name": name, "value": value }));
+            json!({ "bom-ref": "a", "properties": one.into_iter().collect::<Vec<Value>>() })
+        };
+        let old = with(
+            Some("qnsqy-cbom:nist-ir-8547"),
+            "deprecated after 2030; disallowed after 2035",
+        );
+        let dates = "deprecated after 2028; disallowed after 2032 (planned)";
+        let one = with(Some("qnsqy-cbom:nist-transition"), dates);
+        // As it is written: both names, in either order.
+        let both = |first: &str, second: &str, dates: &str| {
+            json!({ "bom-ref": "a", "properties": [
+                { "name": first, "value": dates }, { "name": second, "value": dates }
+            ]})
+        };
+        let (name, before) = ("qnsqy-cbom:nist-transition", "qnsqy-cbom:nist-ir-8547");
+        let new = both(name, before, dates);
+        let changed = ["facts changed: nist-transition"];
+        assert_eq!(differences(&old, &new), changed);
+        assert_eq!(differences(&new, &old), changed);
+        assert_eq!(differences(&old, &with(None, "")), changed);
+        assert_eq!(differences(&new, &with(None, "")), changed);
+        let others = "deprecated since 2026-12-30; disallowed after 2027";
+        assert_eq!(differences(&new, &both(name, before, others)), changed);
+        assert!(differences(&old, &old).is_empty());
+        assert!(differences(&new, &new).is_empty());
+        assert!(differences(&new, &both(before, name, dates)).is_empty());
+        assert!(differences(&new, &one).is_empty());
     }
 
     #[test]

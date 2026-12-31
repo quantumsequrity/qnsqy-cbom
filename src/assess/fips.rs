@@ -8,13 +8,15 @@
 //! A verdict is given only for algorithms whose standing was checked against
 //! NIST's lists. For every other algorithm the answer is "not determined".
 
+use super::transitions::is_listed_binary_curve;
 use crate::knowledge::modp;
 use crate::model::{AlgorithmSpec, Basis, Curve, Family, HashAlg, Mode, RsaScheme};
 
 /// Where the verdicts come from, for report notes.
 pub const SOURCES: &str = "FIPS approval of each algorithm: NIST CMVP approved security \
 functions and SSP establishment methods (the SP 800-140C and SP 800-140D lists, read \
-2026-10-08) and SP 800-131A Rev. 2. It names the algorithm, not a validated implementation, \
+2026-10-08), SP 800-131A Rev. 2, and NIST, Cryptographic Algorithm Transitions, 30 December \
+2026. An algorithm that NIST only deprecates is still approved. It names the algorithm, not a validated implementation, \
 and is not a statement of quantum resistance.";
 
 /// The verdict.
@@ -77,6 +79,11 @@ const fn status_of(approval: Approval, basis: &'static str) -> FipsStatus {
     FipsStatus { approval, basis }
 }
 
+/// The basis for a group of Diffie-Hellman that is no safe-prime group.
+const FIPS_186_TYPE: &str = "finite-field Diffie-Hellman with FIPS 186-type parameters, and not a \
+                             safe-prime group, is disallowed (NIST, Cryptographic Algorithm \
+                             Transitions, 30 December 2026)";
+
 fn not_listed() -> FipsStatus {
     status_of(Approval::NotApproved, "not on the CMVP approved lists")
 }
@@ -97,7 +104,7 @@ fn set_is(spec: &AlgorithmSpec, holds: fn(&str) -> bool) -> bool {
 /// Whether a group of Diffie-Hellman is one of the safe-prime groups that
 /// SP 800-56A Rev. 3 lists in its Appendix D: those of RFC 3526 from 2048
 /// bits on, and those of RFC 7919.
-fn safe_prime_group_of_sp_800_56a(set: &str) -> bool {
+pub(super) fn safe_prime_group_of_sp_800_56a(set: &str) -> bool {
     set.strip_prefix("modp")
         .or_else(|| set.strip_prefix("ffdhe"))
         .is_some_and(|bits| matches!(bits, "2048" | "3072" | "4096" | "6144" | "8192"))
@@ -169,6 +176,16 @@ pub(crate) fn remark(place: &crate::model::Occurrence) -> Option<&'static str> {
 pub fn status_of_entry(asset: &crate::model::Asset, spec: &AlgorithmSpec) -> FipsStatus {
     use Approval::{Approved, Conditional, LegacyUseOnly, NotApproved};
     let own = status(spec, asset.basis);
+    // Parameters of which the order q was read, and it is not half of p.
+    let subgroup = || {
+        let order = asset
+            .properties
+            .get(crate::knowledge::strength::SUBGROUP_BITS)?;
+        Some(order.parse::<u32>().ok()? < spec.key_bits?.saturating_sub(1))
+    };
+    if spec.family == Family::Dh && own.approval == Conditional && subgroup() == Some(true) {
+        return status_of(NotApproved, FIPS_186_TYPE);
+    }
     if spec.family != Family::Rsa || !matches!(own.approval, Approved | Conditional | LegacyUseOnly)
     {
         return own;
@@ -754,6 +771,11 @@ fn of_parameters(spec: &AlgorithmSpec) -> FipsStatus {
                 LegacyUseOnly,
                 "a curve below 224 bits: signature verification only (SP 800-131A Rev. 2, Table 2)",
             ),
+            None if set_is(spec, is_listed_binary_curve) => status_of(
+                Approved,
+                "a curve over a binary field that NIST deprecates and still approves (NIST, \
+                 Cryptographic Algorithm Transitions, 30 December 2026)",
+            ),
             None if named_bits.is_some() || names_a_curve(spec) => status_of(
                 NotDetermined,
                 "the standing of this curve under SP 800-186 was not checked by this tool",
@@ -786,6 +808,11 @@ fn of_parameters(spec: &AlgorithmSpec) -> FipsStatus {
                 NotApproved,
                 "ECCPWD is not a key-agreement scheme of SP 800-56A Rev. 3, which takes \
                  Diffie-Hellman and MQV",
+            ),
+            None if set_is(spec, is_listed_binary_curve) => status_of(
+                Approved,
+                "a curve over a binary field that NIST deprecates and still approves (NIST, \
+                 Cryptographic Algorithm Transitions, 30 December 2026)",
             ),
             // A curve that was read, by a name whose size is not known here.
             None if named_bits.is_some() || names_a_curve(spec) => status_of(
@@ -826,12 +853,7 @@ fn of_parameters(spec: &AlgorithmSpec) -> FipsStatus {
                 Approved,
                 "SP 800-56A Rev. 3 on one of its approved safe-prime groups (Appendix D)",
             ),
-            _ if set_is(spec, modp::has_a_small_subgroup) => status_of(
-                Conditional,
-                "a group of RFC 5114, not one of the approved safe-prime groups of SP 800-56A \
-                 Rev. 3, which wants parameters of this kind only for backward compatibility \
-                 (section 5.5.1.1)",
-            ),
+            _ if set_is(spec, modp::has_a_small_subgroup) => status_of(NotApproved, FIPS_186_TYPE),
             _ => status_of(
                 Conditional,
                 "finite-field Diffie-Hellman is approved in SP 800-56A Rev. 3 schemes with its \
@@ -868,9 +890,16 @@ fn of_parameters(spec: &AlgorithmSpec) -> FipsStatus {
                 "AES in a mode of operation that is not in the SP 800-38 series",
             ),
             Some(Mode::Ff1) => status_of(
-                NotDetermined,
-                "FF1 (SP 800-38G) keeps the format of short data and is no mode for data in \
-                 general; the lists that this tool has do not name it",
+                Conditional,
+                "FF1 (SP 800-38G) is approved with a domain of a million values or more, and \
+                 encryption with a smaller one is disallowed (NIST, Cryptographic Algorithm \
+                 Transitions, 30 December 2026); the size of the domain was not read",
+            ),
+            Some(Mode::Ecb) => status_of(
+                Conditional,
+                "AES in ECB: encryption is disallowed and decryption is legacy use; approved only \
+                 as a part that another NIST standard asks for (NIST, Cryptographic Algorithm \
+                 Transitions, 30 December 2026)",
             ),
             // The HMAC beside CBC is judged as one that stands alone. Kerberos
             // has it with ciphertext stealing (RFC 3962, RFC 8009).
@@ -1041,9 +1070,9 @@ fn of_parameters(spec: &AlgorithmSpec) -> FipsStatus {
                 | HashAlg::Sha3_384
                 | HashAlg::Sha3_512,
             ) if spec.key_bits.is_some_and(|bits| bits < 112) => status_of(
-                Conditional,
-                "HMAC is approved with a key of at least 112 bits (SP 800-131A Rev. 2, section \
-                 10); this key is shorter",
+                LegacyUseOnly,
+                "HMAC with a key below 112 bits: only to check a code that exists; making one is \
+                 disallowed (NIST, Cryptographic Algorithm Transitions, 30 December 2026)",
             ),
             Some(
                 HashAlg::Sha1
@@ -1221,8 +1250,8 @@ mod tests {
         assert_eq!(of(AlgorithmSpec::new(Family::Dh)), Conditional);
         // What is said of the group is what was read.
         for (set, approval, said) in [
-            ("modp2048s224", Conditional, "(section 5.5.1.1)"),
-            ("modp2048s224-prime-only", Conditional, "(section 5.5.1.1)"),
+            ("modp2048s224", NotApproved, "30 December 2026)"),
+            ("modp2048s224-prime-only", NotApproved, "30 December 2026)"),
             ("modp2048", Approved, "safe-prime groups (Appendix D)"),
             ("ffdhe3072", Approved, "safe-prime groups (Appendix D)"),
             ("ffdhe3072-prime-only", Conditional, "was not checked"),
@@ -1664,7 +1693,7 @@ mod tests {
         assert_eq!(of(&hmac(HashAlg::Sha256)).approval, Approved);
         assert_eq!(of(&hmac(HashAlg::Sha3_512)).approval, Approved);
         assert_eq!(of(&AlgorithmSpec::new(Family::Hmac)).approval, Conditional);
-        for (bits, want) in [(64, Conditional), (111, Conditional), (112, Approved)] {
+        for (bits, want) in [(64, LegacyUseOnly), (111, LegacyUseOnly), (112, Approved)] {
             assert_eq!(
                 of(&hmac(HashAlg::Sha256).bits(bits)).approval,
                 want,
@@ -2090,8 +2119,8 @@ mod tests {
         // The other two of RFC 5114: long enough, and no safe primes.
         for name in ["modp2048s224", "modp2048s256"] {
             let found = of(known(name));
-            assert_eq!(found.approval, Conditional, "{name}");
-            assert!(found.basis.contains("backward compatibility"), "{name}");
+            assert_eq!(found.approval, NotApproved, "{name}");
+            assert!(found.basis.contains("FIPS 186-type"), "{name}");
             assert!(!found.basis.contains("not checked"), "{name}");
         }
         // No group, one that is agreed on later, and names of no known group.

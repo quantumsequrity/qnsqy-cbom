@@ -17,6 +17,7 @@ pub mod support;
 mod touched;
 
 use crate::assess::classify::{quantum_of, Quantum};
+use crate::assess::transitions::{deprecated_today, YEAR_OF_THE_GENERAL_END};
 use crate::assess::HASH_FUNCTION_ENDS;
 use crate::link::ISSUER_NAME_SHA256;
 use crate::model::{
@@ -27,6 +28,7 @@ use crate::readers::{capture, code, keylists, network, packages, program, tlscon
 use crate::seen::Seen;
 use now::{standing_of, Software};
 use serde_json::Value;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use support::Standing;
 
@@ -44,9 +46,9 @@ const MOST_ALGORITHMS: usize = 200;
 /// belongs to the plan alone: such a library is not wrong by itself.
 pub const LIBRARY_TOO_OLD: &str = "plan/library-without-post-quantum";
 
-/// The year after which NIST IR 8547 no longer allows the classical
-/// public-key algorithms. A date of policy.
-pub const YEAR_OF_IR_8547: u16 = 2035;
+/// The year after which NIST plans to disallow the classical public-key
+/// algorithms in general. A date of policy.
+pub const YEAR_OF_NIST: u16 = YEAR_OF_THE_GENERAL_END;
 
 /// When a step comes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -902,6 +904,38 @@ fn needs_post_quantum(stage: Stage) -> bool {
     matches!(stage, Stage::Secrecy | Stage::Anchors | Stage::Signatures)
 }
 
+/// The year after which NIST disallows what gives a step its place. What is
+/// disallowed today comes before every year. Only the stages that ask for
+/// post-quantum algorithms go by it: what is broken, weak or not protected
+/// today does not wait for a year, and there the worst comes first.
+fn year_of_the_end(findings: &[(&Finding, Stage)], stage: Stage) -> u16 {
+    if !needs_post_quantum(stage) {
+        return 0;
+    }
+    findings
+        .iter()
+        .filter(|(_, at)| *at == stage)
+        .filter_map(|(finding, _)| {
+            let year = finding.deadline.and_then(|dates| dates.disallowed_after);
+            finding.reckoned_end.or(year)
+        })
+        .min()
+        .unwrap_or(YEAR_OF_THE_GENERAL_END)
+}
+
+/// Whether the key exchange of a step has more than a classical algorithm
+/// already: settings that offer a hybrid, or a pre-shared key that is mixed
+/// into every session.
+fn is_partly_done(findings: &[(&Finding, Stage)], stage: Stage) -> bool {
+    stage == Stage::Secrecy
+        && findings.iter().any(|(finding, _)| {
+            matches!(
+                finding.rule,
+                "quantum/classical-fallback" | "quantum/pre-shared-key"
+            )
+        })
+}
+
 /// What belongs to one step: the settings of one block of one file are
 /// changed together, everything else by itself.
 fn group_of(asset: &Asset) -> String {
@@ -1046,6 +1080,12 @@ fn too_old(asset: &Asset) -> Option<(String, String)> {
     ))
 }
 
+/// What decides on the place of a step within its stage before its severity:
+/// a library that the others need, whether it offers a hybrid already, the
+/// year in which NIST ends it, what NIST deprecates today and what others rest
+/// on.
+type Place = (Reverse<bool>, bool, u16, Reverse<[bool; 2]>);
+
 /// Make the plan. The inventory has been assessed before.
 #[must_use]
 pub fn build(
@@ -1111,7 +1151,7 @@ pub fn build(
     let software = Software::of(inv, libraries(inv));
     let using = touched::Use::of(inv);
     let mut links = Links::new(inv);
-    let mut steps: Vec<(Step, bool)> = Vec::with_capacity(groups.len());
+    let mut steps: Vec<(Step, Place)> = Vec::with_capacity(groups.len());
     for (group, members) in &groups {
         let old_library = old_libraries.get(group.as_str());
         let stage = members
@@ -1241,16 +1281,31 @@ pub fn build(
                 secrecy,
                 after: Vec::new(),
             },
-            // What is weak today is not kept waiting for that.
-            first_of_all && stage != Stage::Today,
+            (
+                // The others need its new algorithms.
+                Reverse(old_library.is_some() && stage != Stage::Today),
+                is_partly_done(&findings, stage),
+                year_of_the_end(&findings, stage),
+                Reverse([
+                    // What gives the step its place is deprecated today.
+                    needs_post_quantum(stage)
+                        && findings.iter().any(|(finding, at)| {
+                            *at == stage && finding.deadline.as_ref().is_some_and(deprecated_today)
+                        }),
+                    // What is weak today is not kept waiting for that.
+                    first_of_all && stage != Stage::Today,
+                ]),
+            ),
         ));
     }
-    // Within a stage: what others rest on first, then the worst, then what
-    // reaches farthest.
-    steps.sort_by(|(a, a_first), (b, b_first)| {
+    // Within a stage: a library that the others need first, then settings
+    // without any post-quantum algorithm before those that offer one, then
+    // what NIST ends first, and of the same year what it deprecates today,
+    // then what others rest on, then the worst, then what reaches farthest.
+    steps.sort_by(|(a, a_place), (b, b_place)| {
         a.stage
             .cmp(&b.stage)
-            .then(b_first.cmp(a_first))
+            .then(a_place.cmp(b_place))
             .then(b.severity.cmp(&a.severity))
             .then(b.dependents.total().cmp(&a.dependents.total()))
             .then(b.places_total.cmp(&a.places_total))

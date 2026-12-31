@@ -1181,6 +1181,7 @@ pub fn apply(inv: &mut Inventory, policies: &[Policy]) {
                     source: policy.source,
                     cwe: None,
                     deadline: None,
+                    reckoned_end: None,
                     location: asset.occurrences.first().cloned(),
                     only_at: None,
                 };
