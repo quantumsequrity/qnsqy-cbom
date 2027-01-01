@@ -7,8 +7,8 @@ cbom:
   variables:
     # The archive for Linux of one fixed version, and its SHA-256 from the
     # signed list SHA256SUMS of that release.
-    CBOM_ARCHIVE: "https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.2.0/qnsqy-cbom-1.2.0-linux-x86_64.tar.gz"
-    CBOM_SHA256: "307f3950d947d11b5547bb4abc7be6e6a8366344c933adf94c7daf3fb3ee8410"
+    CBOM_ARCHIVE: "https://github.com/quantumsequrity/qnsqy-cbom/releases/download/v1.2.1/qnsqy-cbom-1.2.1-linux-x86_64.tar.gz"
+    CBOM_SHA256: "e7b4997bb8a77fa1ff2a42b660ad99077deec865573ecf4a9b067a36d12705c3"
     CBOM_PATHS: "."
     CBOM_OUTPUT: cbom.cdx.json
     CBOM_SARIF: cbom.sarif
