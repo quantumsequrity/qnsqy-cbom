@@ -152,7 +152,7 @@ Large files in them are read too, such as a program of 80 MB in a container imag
 
 ## The migration plan
 
-`qnsqy-cbom plan FILE` turns a CBOM into steps, in this order: what is weak today, then secrecy that a quantum computer breaks, then signatures, each with its date. For each step the plan says where it is, why, how it can be changed, what to move to, what has to be changed with it, and what it needs, for example a newer version of OpenSSL. The plan can be written as text, HTML, Markdown, a table (CSV) or JSON.
+`qnsqy-cbom plan FILE` turns a CBOM into steps, in this order: what is weak today, then secrecy that a quantum computer breaks, then signatures. A plan goes by the dates of NIST, and its table (`--format csv`) names them. For each step the plan says where it is, why, how it can be changed, what to move to, what has to be changed with it, and what it needs, for example a newer version of OpenSSL. The plan can be written as text, HTML, Markdown, a table (CSV) or JSON.
 
 ## The forms of a result
 

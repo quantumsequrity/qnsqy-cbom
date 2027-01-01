@@ -216,7 +216,7 @@ Each finding has the same four parts: how serious it is, the file and the line, 
 
 [![Watch the demo of qnsqy-cbom on YouTube](docs/images/demo.jpg)](https://youtu.be/dsNMxrIkYzo)
 
-Did the scan show you something that you did not know about? Give this page a star and share it, so that other people can find the tool and solve the same problem.
+Did the scan help you? qnsqy-cbom is open source. Give it a star, or share it with someone who needs it.
 
 ## Step by step
 

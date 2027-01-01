@@ -17,7 +17,7 @@ This page explains what qnsqy-cbom is for and shows how to work with it, step by
 | Step | Command | You get |
 |---|---|---|
 | 1. Find out what you have | `qnsqy-cbom scan` | the CBOM and a report |
-| 2. Decide what comes first | `qnsqy-cbom plan` | the migration plan, sorted by urgency, with dates |
+| 2. Decide what comes first | `qnsqy-cbom plan` | the migration plan, sorted by urgency |
 | 3. Migrate one place | your own change: a new certificate, a setting, a line of code | |
 | 4. Check that it worked | scan again, then `qnsqy-cbom diff` | the findings that are gone, and the new ones |
 | 5. Show the result | `validate`, `assess`, `merge` | a CBOM for auditors, customers and other tools |
